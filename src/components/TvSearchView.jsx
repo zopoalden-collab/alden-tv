@@ -49,6 +49,14 @@ export default function TvSearchView({
             onKeyDown={(e) => {
               if (e.key === 'Escape' && searchQuery) {
                 setSearchQuery('');
+                return;
+              }
+              if (e.key === 'ArrowDown') {
+                const keyA = document.querySelector('.tv-kb-key[data-key="A"]');
+                if (keyA) {
+                  e.preventDefault();
+                  keyA.focus({ preventScroll: true });
+                }
               }
             }}
             placeholder="Escribe o usa el teclado..."
@@ -190,3 +198,4 @@ export default function TvSearchView({
     </div>
   );
 }
+
