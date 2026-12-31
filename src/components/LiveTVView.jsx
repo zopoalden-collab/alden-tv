@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw, Tv } from 'lucide-react';
 import { api } from '../lib/api.js';
 
@@ -20,9 +20,10 @@ export default function LiveTVView({ onPlayChannel, onChannelsChange }) {
     load(false);
   }, []);
 
-  const visible = group
-    ? (data.channels || []).filter((c) => c.group === group)
-    : data.channels || [];
+  const visible = useMemo(() => {
+    const list = data.channels || [];
+    return group ? list.filter((c) => c.group === group) : list;
+  }, [data.channels, group]);
 
   useEffect(() => {
     onChannelsChange?.(visible);
@@ -91,7 +92,13 @@ export default function LiveTVView({ onPlayChannel, onChannelsChange }) {
                 CH {String(idx + 1).padStart(2, '0')}
               </span>
               {ch.logo ? (
-                <img className="tv-logo" src={ch.logo} alt={ch.name} loading="lazy" />
+                <img
+                  className="tv-logo"
+                  src={ch.logo}
+                  alt={ch.name}
+                  loading="lazy"
+                  decoding="async"
+                />
               ) : (
                 <div className="tv-logo" style={{ display: 'grid', placeItems: 'center' }}>
                   <Tv size={22} color="var(--accent)" />
@@ -111,3 +118,4 @@ export default function LiveTVView({ onPlayChannel, onChannelsChange }) {
     </div>
   );
 }
+
