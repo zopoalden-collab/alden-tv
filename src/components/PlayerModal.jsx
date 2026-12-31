@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   Gauge,
+  List,
   Lock,
   Maximize,
   Minimize,
@@ -14,13 +15,14 @@ import {
   SlidersHorizontal,
   Subtitles,
   Sun,
+  Tv,
   Unlock,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
-import { getNativeBridge, isTvMode } from '../lib/tvNav.js';
+import { focusElement, getNativeBridge, isTvMode, pushBackHandler } from '../lib/tvNav.js';
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const DEFAULT_NEXT_EP_COUNTDOWN_SEC = 8;
@@ -238,6 +240,11 @@ export default function PlayerModal({
   const nextPlayBtnRef = useRef(null);
   const scrubberRef = useRef(null);
   const brightnessTrackRef = useRef(null);
+  const sheetTriggerRef = useRef(null);
+  const liveOsdTimerRef = useRef(null);
+  const lastTimeUiRef = useRef(-1);
+  const lastBufUiRef = useRef(-1);
+  const tvModeActive = isTvMode();
 
   const [activeSession, setActiveSession] = useState(session);
   const lastSessionKeyRef = useRef(getSessionKey(session));
@@ -281,9 +288,10 @@ export default function PlayerModal({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [locked, setLocked] = useState(false);
   const [lockPromptVisible, setLockPromptVisible] = useState(false);
-  const [openSheet, setOpenSheet] = useState(''); // '' | 'audio' | 'speed'
+  const [openSheet, setOpenSheet] = useState(''); // '' | 'audio' | 'speed' | 'channels'
   const [hudText, setHudText] = useState('');
   const [seekFlash, setSeekFlash] = useState(''); // '' | 'left' | 'right'
+  const [liveOsdVisible, setLiveOsdVisible] = useState(false);
 
   const [qualityLevels, setQualityLevels] = useState([]);
   const [selectedQuality, setSelectedQuality] = useState(-1);
@@ -697,17 +705,18 @@ export default function PlayerModal({
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: isLive,
-        backBufferLength: 60,
-        maxBufferLength: 20,
+        backBufferLength: 18,
+        maxBufferLength: 18,
+        maxMaxBufferLength: 30,
         startFragPrefetch: true,
-        manifestLoadingTimeOut: 6000,
-        levelLoadingTimeOut: 6000,
-        fragLoadingTimeOut: 8000,
-        manifestLoadingMaxRetry: 1,
-        fragLoadingMaxRetry: 2,
-        capLevelToPlayerSize: false,
+        manifestLoadingTimeOut: 7000,
+        levelLoadingTimeOut: 7000,
+        fragLoadingTimeOut: 9000,
+        manifestLoadingMaxRetry: 2,
+        fragLoadingMaxRetry: 3,
+        capLevelToPlayerSize: Boolean(preferences?.fast_mode),
         startLevel: -1,
-        abrEwmaDefaultEstimate: 5000000,
+        abrEwmaDefaultEstimate: 1800000,
       });
       hlsRef.current = hls;
       hls.loadSource(url);
@@ -802,6 +811,7 @@ export default function PlayerModal({
       if (hudTimerRef.current) clearTimeout(hudTimerRef.current);
       if (seekFlashTimerRef.current) clearTimeout(seekFlashTimerRef.current);
       if (lockPillTimerRef.current) clearTimeout(lockPillTimerRef.current);
+      if (liveOsdTimerRef.current) clearTimeout(liveOsdTimerRef.current);
       try {
         bridge?.setPlayerActive?.(false);
         bridge?.toggleLandscape?.(false);
@@ -855,8 +865,63 @@ export default function PlayerModal({
     revealControls();
   }, [revealControls]);
 
+  const triggerLiveOsd = useCallback(() => {
+    if (!isLive) return;
+    setLiveOsdVisible(true);
+    if (liveOsdTimerRef.current) clearTimeout(liveOsdTimerRef.current);
+    liveOsdTimerRef.current = setTimeout(() => {
+      setLiveOsdVisible(false);
+    }, 3200);
+  }, [isLive]);
+
+  useEffect(() => {
+    if (isLive) {
+      triggerLiveOsd();
+    } else {
+      setLiveOsdVisible(false);
+    }
+  }, [isLive, sessionTvSource, sessionTvId, triggerLiveOsd]);
+
+  const openSheetPanel = useCallback((name, triggerEl = null) => {
+    if (triggerEl) sheetTriggerRef.current = triggerEl;
+    else if (document.activeElement && document.activeElement !== document.body) {
+      sheetTriggerRef.current = document.activeElement;
+    }
+    setOpenSheet(name);
+  }, []);
+
+  const closeSheetPanel = useCallback(() => {
+    const prev = sheetTriggerRef.current;
+    sheetTriggerRef.current = null;
+    setOpenSheet('');
+    revealControls();
+    setTimeout(() => {
+      if (prev && prev.isConnected) {
+        focusElement(prev, { scroll: false });
+      } else if (playBtnRef.current) {
+        focusElement(playBtnRef.current, { scroll: false });
+      }
+    }, 35);
+  }, [revealControls]);
+
+  useEffect(() => {
+    if (!openSheet) return undefined;
+    const timer = setTimeout(() => {
+      const sheet = document.querySelector('.nf-sheet-backdrop');
+      if (!sheet) return;
+      const activeOpt =
+        sheet.querySelector('.nf-option-btn.active:not([disabled])') ||
+        sheet.querySelector('.nf-speed-btn.active:not([disabled])') ||
+        sheet.querySelector('.nf-option-btn:not([disabled]), .nf-speed-btn:not([disabled]), .nf-sheet-close:not([disabled])');
+      if (activeOpt) {
+        focusElement(activeOpt, { scroll: true });
+      }
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [openSheet]);
+
   const handleMediaAction = useCallback(
-    (action) => {
+    (action, stepSec = 10) => {
       const video = videoRef.current;
       if (!video || useEmbed) return;
       if (action === 'toggle') {
@@ -876,25 +941,29 @@ export default function PlayerModal({
         showHud('En pausa');
         setControlsVisible(true);
       } else if (action === 'rw' && !isLive) {
-        const next = Math.max(0, (video.currentTime || 0) - 10);
+        const next = Math.max(0, (video.currentTime || 0) - stepSec);
         video.currentTime = next;
+        lastTimeUiRef.current = Math.floor(next);
         setCurrentTime(next);
         flashSeek('left');
-        showHud('-10 s');
+        showHud(`-${stepSec} s · ${formatTime(next)}`);
       } else if (action === 'ff' && !isLive) {
-        const raw = (video.currentTime || 0) + 10;
+        const raw = (video.currentTime || 0) + stepSec;
         const next = video.duration ? Math.min(video.duration, raw) : raw;
         video.currentTime = next;
+        lastTimeUiRef.current = Math.floor(next);
         setCurrentTime(next);
         flashSeek('right');
-        showHud('+10 s');
+        showHud(`+${stepSec} s · ${formatTime(next)}`);
       } else if (action === 'ch_prev' && isLive && typeof onChannelStep === 'function') {
         onChannelStep(-1);
+        triggerLiveOsd();
       } else if (action === 'ch_next' && isLive && typeof onChannelStep === 'function') {
         onChannelStep(1);
+        triggerLiveOsd();
       }
     },
-    [flashSeek, isLive, onChannelStep, showHud, useEmbed]
+    [flashSeek, isLive, onChannelStep, showHud, triggerLiveOsd, useEmbed]
   );
 
   useEffect(() => {
@@ -908,33 +977,52 @@ export default function PlayerModal({
     if (!loading && !error && !useEmbed && isTvMode()) {
       setControlsVisible(true);
       setTimeout(() => {
-        playBtnRef.current?.focus({ preventScroll: true });
+        if (playBtnRef.current) focusElement(playBtnRef.current, { scroll: false });
       }, 60);
     }
   }, [loading, error, useEmbed]);
 
+  // Restaurar foco al botón Play cuando los controles vuelven a mostrarse
+  useEffect(() => {
+    if (controlsVisible && !openSheet && !locked && !loading && !error && !useEmbed) {
+      const active = document.activeElement;
+      const overlay = document.querySelector('.nf-overlay');
+      if (!active || active === document.body || !overlay?.contains(active)) {
+        setTimeout(() => {
+          if (playBtnRef.current && !openSheet) {
+            focusElement(playBtnRef.current, { scroll: false });
+          }
+        }, 30);
+      }
+    }
+  }, [controlsVisible, openSheet, locked, loading, error, useEmbed]);
+
+  // Stack LIFO para botón Atrás en Android TV y Escape en PC
+  useEffect(() => {
+    const unregister = pushBackHandler(() => {
+      if (nextCountdown !== null) {
+        setAutoNextCancelled(true);
+        setNextCountdown(null);
+        revealControls();
+        return true;
+      }
+      if (openSheet) {
+        closeSheetPanel();
+        return true;
+      }
+      if (locked) {
+        setLocked(false);
+        revealControls();
+        return true;
+      }
+      handleClose();
+      return true;
+    });
+    return unregister;
+  }, [closeSheetPanel, handleClose, locked, nextCountdown, openSheet, revealControls]);
+
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        if (nextCountdown !== null) {
-          setAutoNextCancelled(true);
-          setNextCountdown(null);
-          revealControls();
-          return;
-        }
-        if (openSheet) {
-          setOpenSheet('');
-          revealControls();
-          return;
-        }
-        if (locked) {
-          setLocked(false);
-          revealControls();
-          return;
-        }
-        handleClose();
-        return;
-      }
       if (openSheet || locked) return;
       if (e.key === 'f' || e.key === 'F') {
         toggleFullscreen();
@@ -951,18 +1039,32 @@ export default function PlayerModal({
       if (useEmbed) return;
       const tag = document.activeElement?.tagName;
       const isInteractive = tag === 'BUTTON' || tag === 'SELECT' || tag === 'INPUT';
-      if ((e.key === ' ' || (e.key === 'Enter' && !isInteractive)) && !loading) {
+      const step = e.repeat ? 30 : 10;
+
+      if ((e.key === ' ' || (e.key === 'Enter' && (!isInteractive || !controlsVisible))) && !loading) {
         e.preventDefault();
+        if (isLive && !controlsVisible) {
+          openSheetPanel('channels');
+          return;
+        }
         handleMediaAction('toggle');
         revealControls();
-      } else if (e.key === 'ArrowLeft' && !isLive && !isInteractive) {
+      } else if (e.key === 'ArrowLeft' && !isLive && (!isInteractive || !controlsVisible)) {
         e.preventDefault();
-        handleMediaAction('rw');
+        handleMediaAction('rw', step);
         revealControls();
-      } else if (e.key === 'ArrowRight' && !isLive && !isInteractive) {
+      } else if (e.key === 'ArrowRight' && !isLive && (!isInteractive || !controlsVisible)) {
         e.preventDefault();
-        handleMediaAction('ff');
+        handleMediaAction('ff', step);
         revealControls();
+      } else if (isLive && !controlsVisible && e.key === 'ArrowUp' && typeof onChannelStep === 'function') {
+        e.preventDefault();
+        onChannelStep(-1);
+        triggerLiveOsd();
+      } else if (isLive && !controlsVisible && e.key === 'ArrowDown' && typeof onChannelStep === 'function') {
+        e.preventDefault();
+        onChannelStep(1);
+        triggerLiveOsd();
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         revealControls();
       }
@@ -970,16 +1072,18 @@ export default function PlayerModal({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
-    handleClose,
+    controlsVisible,
     handleMediaAction,
     isLive,
     loading,
     locked,
-    nextCountdown,
+    onChannelStep,
     openSheet,
+    openSheetPanel,
     revealControls,
     showHud,
     toggleFullscreen,
+    triggerLiveOsd,
     useEmbed,
   ]);
 
@@ -1098,23 +1202,43 @@ export default function PlayerModal({
     if (!video) return;
     const pos = video.currentTime || 0;
     const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-    if (scrubTime === null) {
+    const wholeSec = Math.floor(pos);
+    if (scrubTime === null && wholeSec !== lastTimeUiRef.current) {
+      lastTimeUiRef.current = wholeSec;
       setCurrentTime(pos);
     }
     if (dur > 0) {
-      setDuration(dur);
+      setDuration((prev) => (Math.abs(prev - dur) >= 0.5 ? dur : prev));
       if (!isLive && pos >= 5) {
         latestProgressRef.current = { pos, payload: buildProgressPayload(pos, dur) };
       }
     }
     if (video.buffered?.length) {
       try {
-        setBufferedEnd(video.buffered.end(video.buffered.length - 1));
+        const end = video.buffered.end(video.buffered.length - 1);
+        if (Math.abs(end - lastBufUiRef.current) >= 2) {
+          lastBufUiRef.current = end;
+          setBufferedEnd(end);
+        }
       } catch {
         /* noop */
       }
     }
     persistProgress(false);
+  };
+
+  const handleBufferProgress = () => {
+    const video = videoRef.current;
+    if (!video?.buffered?.length) return;
+    try {
+      const end = video.buffered.end(video.buffered.length - 1);
+      if (Math.abs(end - lastBufUiRef.current) >= 2) {
+        lastBufUiRef.current = end;
+        setBufferedEnd(end);
+      }
+    } catch {
+      /* noop */
+    }
   };
 
   const handleQualityChange = (nextLevel) => {
@@ -1189,11 +1313,11 @@ export default function PlayerModal({
         <video
           ref={videoRef}
           className="nf-video"
-          style={{ filter: `brightness(${brightness})` }}
+          style={brightness !== 1 ? { filter: `brightness(${brightness})` } : undefined}
           playsInline
           preload="auto"
           crossOrigin="anonymous"
-          tabIndex={0}
+          tabIndex={-1}
           onLoadedMetadata={(e) => {
             syncVideoQuality();
             const v = e.currentTarget;
@@ -1202,7 +1326,7 @@ export default function PlayerModal({
             }
           }}
           onTimeUpdate={handleTimeUpdate}
-          onProgress={handleTimeUpdate}
+          onProgress={handleBufferProgress}
           onPlay={() => {
             setIsPlaying(true);
             setBuffering(false);
@@ -1255,6 +1379,34 @@ export default function PlayerModal({
       {/* HUD rápido (velocidad, silencio, calidad) */}
       {hudText && <div className="nf-hud">{hudText}</div>}
 
+      {/* OSD de zapping estilo decodificador en TV en vivo */}
+      {isLive && liveOsdVisible && !controlsVisible && !openSheet && (
+        <div className="tv-live-osd" role="status" aria-live="polite">
+          <div className="tv-live-osd-num">
+            {activeSession.channelLabel || `CH ${String(activeSession.channelNumber || 1).padStart(2, '0')}`}
+          </div>
+          {activeSession.channelLogo ? (
+            <img
+              className="tv-live-osd-logo"
+              src={activeSession.channelLogo}
+              alt=""
+              decoding="async"
+            />
+          ) : (
+            <div className="tv-live-osd-logo is-fallback">
+              <Tv size={22} />
+            </div>
+          )}
+          <div className="tv-live-osd-info">
+            <div className="tv-live-osd-name">{activeSession.title}</div>
+            <div className="tv-live-osd-meta">
+              <span className="tv-live-dot" />
+              {activeSession.channelGroup || 'En vivo'} · CH− / CH+ · OK Lista
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Barra mínima flotante cuando se usa reproductor alternativo (iframe) */}
       {useEmbed && (
         <div className="nf-embed-bar">
@@ -1280,7 +1432,7 @@ export default function PlayerModal({
             <button
               type="button"
               className="nf-embed-pill-btn"
-              onClick={() => setOpenSheet('audio')}
+              onClick={(e) => openSheetPanel('audio', e.currentTarget)}
             >
               <SlidersHorizontal size={15} />
               <span>Audio y servidores</span>
@@ -1301,6 +1453,8 @@ export default function PlayerModal({
       {!useEmbed && (
         <div
           className={`nf-overlay ${showOverlay ? 'is-visible' : ''}`}
+          inert={!showOverlay}
+          aria-hidden={!showOverlay}
           onClick={handleStageTap}
         >
           <div className="nf-topbar" onClick={(e) => e.stopPropagation()}>
@@ -1338,7 +1492,7 @@ export default function PlayerModal({
                 {isMuted ? <VolumeX size={19} /> : <Volume2 size={19} />}
               </button>
 
-              {!loading && !error && (
+              {!tvModeActive && !loading && !error && (
                 <button
                   type="button"
                   className="nf-icon-btn"
@@ -1370,31 +1524,33 @@ export default function PlayerModal({
 
           {!loading && !error && (
             <>
-              {/* Barra vertical de brillo a la izquierda */}
-              <div
-                className="nf-brightness"
-                onClick={(e) => e.stopPropagation()}
-                aria-label="Ajustar brillo"
-              >
-                <Sun size={16} className="nf-brightness-icon" />
+              {/* Barra vertical de brillo solo para pantallas táctiles */}
+              {!tvModeActive && (
                 <div
-                  ref={brightnessTrackRef}
-                  className="nf-brightness-track"
-                  onPointerDown={handleBrightnessDown}
-                  onPointerMove={handleBrightnessMove}
-                  onPointerUp={handleBrightnessUp}
-                  onPointerCancel={handleBrightnessUp}
+                  className="nf-brightness"
+                  onClick={(e) => e.stopPropagation()}
+                  aria-label="Ajustar brillo"
                 >
+                  <Sun size={16} className="nf-brightness-icon" />
                   <div
-                    className="nf-brightness-fill"
-                    style={{ height: `${Math.min(100, Math.max(0, brightnessPct))}%` }}
-                  />
-                  <div
-                    className="nf-brightness-thumb"
-                    style={{ bottom: `${Math.min(100, Math.max(0, brightnessPct))}%` }}
-                  />
+                    ref={brightnessTrackRef}
+                    className="nf-brightness-track"
+                    onPointerDown={handleBrightnessDown}
+                    onPointerMove={handleBrightnessMove}
+                    onPointerUp={handleBrightnessUp}
+                    onPointerCancel={handleBrightnessUp}
+                  >
+                    <div
+                      className="nf-brightness-fill"
+                      style={{ height: `${Math.min(100, Math.max(0, brightnessPct))}%` }}
+                    />
+                    <div
+                      className="nf-brightness-thumb"
+                      style={{ bottom: `${Math.min(100, Math.max(0, brightnessPct))}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Controles centrales: -10s | Play/Pausa | +10s */}
               <div className="nf-center-controls" onClick={(e) => e.stopPropagation()}>
@@ -1455,10 +1611,22 @@ export default function PlayerModal({
                 <div
                   ref={scrubberRef}
                   className={`nf-scrubber ${scrubTime !== null ? 'is-scrubbing' : ''}`}
+                  tabIndex={0}
                   onPointerDown={handleScrubDown}
                   onPointerMove={handleScrubMove}
                   onPointerUp={handleScrubUp}
                   onPointerCancel={handleScrubUp}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      handleMediaAction('rw', e.repeat ? 30 : 10);
+                      revealControls();
+                    } else if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      handleMediaAction('ff', e.repeat ? 30 : 10);
+                      revealControls();
+                    }
+                  }}
                   role="slider"
                   aria-label="Progreso del video"
                   aria-valuemin={0}
@@ -1501,7 +1669,10 @@ export default function PlayerModal({
                   <button
                     type="button"
                     className="tv-zap-btn"
-                    onClick={() => onChannelStep(-1)}
+                    onClick={() => {
+                      onChannelStep(-1);
+                      triggerLiveOsd();
+                    }}
                     aria-label="Canal anterior"
                   >
                     CH −
@@ -1509,7 +1680,10 @@ export default function PlayerModal({
                   <button
                     type="button"
                     className="tv-zap-btn"
-                    onClick={() => onChannelStep(1)}
+                    onClick={() => {
+                      onChannelStep(1);
+                      triggerLiveOsd();
+                    }}
                     aria-label="Siguiente canal"
                   >
                     CH +
@@ -1517,11 +1691,30 @@ export default function PlayerModal({
                 </div>
               )}
 
+              {isLive && Array.isArray(activeSession.channels) && activeSession.channels.length > 0 && (
+                <button
+                  type="button"
+                  className={`nf-action-btn ${openSheet === 'channels' ? 'active' : ''}`}
+                  onClick={(e) =>
+                    openSheet === 'channels'
+                      ? closeSheetPanel()
+                      : openSheetPanel('channels', e.currentTarget)
+                  }
+                >
+                  <List size={18} />
+                  <span>Canales</span>
+                </button>
+              )}
+
               {!isLive && (
                 <button
                   type="button"
                   className={`nf-action-btn ${openSheet === 'speed' ? 'active' : ''}`}
-                  onClick={() => setOpenSheet((prev) => (prev === 'speed' ? '' : 'speed'))}
+                  onClick={(e) =>
+                    openSheet === 'speed'
+                      ? closeSheetPanel()
+                      : openSheetPanel('speed', e.currentTarget)
+                  }
                 >
                   <Gauge size={18} />
                   <span>Velocidad ({playbackRate}x)</span>
@@ -1543,7 +1736,11 @@ export default function PlayerModal({
               <button
                 type="button"
                 className={`nf-action-btn ${openSheet === 'audio' ? 'active' : ''}`}
-                onClick={() => setOpenSheet((prev) => (prev === 'audio' ? '' : 'audio'))}
+                onClick={(e) =>
+                  openSheet === 'audio'
+                    ? closeSheetPanel()
+                    : openSheetPanel('audio', e.currentTarget)
+                }
               >
                 <SlidersHorizontal size={18} />
                 <span>Audio y servidores</span>
@@ -1727,14 +1924,95 @@ export default function PlayerModal({
         </div>
       )}
 
+      {/* Lista lateral rápida de canales en TV en vivo */}
+      {isLive && openSheet === 'channels' && Array.isArray(activeSession.channels) && (
+        <div
+          className="nf-sheet-backdrop is-drawer"
+          onClick={closeSheetPanel}
+        >
+          <div
+            className="nf-sheet tv-channel-drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="nf-sheet-head">
+              <div>
+                <h3>Canales en vivo</h3>
+                <div className="nf-sheet-sub">
+                  {activeSession.channels.length} disponibles
+                </div>
+              </div>
+              <button
+                type="button"
+                className="nf-sheet-close"
+                onClick={closeSheetPanel}
+                aria-label="Cerrar lista de canales"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="tv-channel-drawer-list">
+              {activeSession.channels.map((ch, idx) => {
+                const isCurrent =
+                  String(ch.source) === String(activeSession.tvSource) &&
+                  String(ch.id) === String(activeSession.tvId);
+                return (
+                  <button
+                    key={`${ch.source}-${ch.id}`}
+                    type="button"
+                    className={`nf-option-btn tv-drawer-ch ${isCurrent ? 'active' : ''}`}
+                    onClick={() => {
+                      const num = idx + 1;
+                      const chLabel = `CH ${String(num).padStart(2, '0')}`;
+                      const nextSess = {
+                        ...activeSession,
+                        tvSource: ch.source,
+                        tvId: ch.id,
+                        channelNumber: num,
+                        channelLabel: chLabel,
+                        channelLogo: ch.logo || '',
+                        channelGroup: ch.group || 'En vivo',
+                        title: ch.name,
+                        episode_title: `${chLabel} · ${ch.group || 'TV'} · En vivo`,
+                      };
+                      lastSessionKeyRef.current = getSessionKey(nextSess);
+                      setActiveSession(nextSess);
+                      onPlayNext?.(nextSess);
+                      closeSheetPanel();
+                      triggerLiveOsd();
+                    }}
+                  >
+                    <span className="tv-drawer-ch-num">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    {ch.logo ? (
+                      <img
+                        className="tv-drawer-ch-logo"
+                        src={ch.logo}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    ) : (
+                      <Tv size={16} />
+                    )}
+                    <span className="tv-drawer-ch-meta">
+                      <span className="tv-drawer-ch-name">{ch.name}</span>
+                      <span className="tv-drawer-ch-group">{ch.group || 'TV'}</span>
+                    </span>
+                    {isCurrent && <Check size={16} />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Panel flotante de Velocidad */}
       {openSheet === 'speed' && (
         <div
           className="nf-sheet-backdrop"
-          onClick={() => {
-            setOpenSheet('');
-            revealControls();
-          }}
+          onClick={closeSheetPanel}
         >
           <div className="nf-sheet nf-sheet-compact" onClick={(e) => e.stopPropagation()}>
             <div className="nf-sheet-head">
@@ -1742,10 +2020,7 @@ export default function PlayerModal({
               <button
                 type="button"
                 className="nf-sheet-close"
-                onClick={() => {
-                  setOpenSheet('');
-                  revealControls();
-                }}
+                onClick={closeSheetPanel}
                 aria-label="Cerrar"
               >
                 <X size={18} />
@@ -1760,8 +2035,7 @@ export default function PlayerModal({
                   onClick={() => {
                     setPlaybackRate(rate);
                     showHud(`Velocidad: ${rate}x`);
-                    setOpenSheet('');
-                    revealControls();
+                    closeSheetPanel();
                   }}
                 >
                   {rate === 1 ? '1x (Normal)' : `${rate}x`}
@@ -1776,10 +2050,7 @@ export default function PlayerModal({
       {openSheet === 'audio' && (
         <div
           className="nf-sheet-backdrop"
-          onClick={() => {
-            setOpenSheet('');
-            revealControls();
-          }}
+          onClick={closeSheetPanel}
         >
           <div className="nf-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="nf-sheet-head">
@@ -1790,10 +2061,7 @@ export default function PlayerModal({
               <button
                 type="button"
                 className="nf-sheet-close"
-                onClick={() => {
-                  setOpenSheet('');
-                  revealControls();
-                }}
+                onClick={closeSheetPanel}
                 aria-label="Cerrar"
               >
                 <X size={18} />
@@ -1966,3 +2234,4 @@ export default function PlayerModal({
     </div>
   );
 }
+
