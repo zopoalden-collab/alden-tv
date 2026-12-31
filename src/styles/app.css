@@ -5122,3 +5122,191 @@ html.tv-mode .page-pad.has-top-pills {
   padding-top: 24px;
 }
 
+/* ── Quitar cápsula inferior + Barra superior limpia (sin depender de tv-mode) ── */
+.alden-bottom-nav {
+  display: none !important;
+}
+
+.alden-shell.has-bottom-nav .alden-footer {
+  padding-bottom: 32px !important;
+}
+
+/* Mantiene visible la barra también dentro de Mi Alden */
+.alden-nav.alden-nav-clean,
+body.is-profile-view .alden-nav.alden-nav-clean {
+  position: relative !important;
+  inset: auto !important;
+  z-index: 60 !important;
+  min-height: 60px;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(clamp(14px, 3vw, 40px), env(safe-area-inset-right))
+    10px
+    max(clamp(14px, 3vw, 40px), env(safe-area-inset-left)) !important;
+  background: var(--bg-canvas, #000000) !important;
+  pointer-events: auto !important;
+  overflow: visible !important;
+}
+
+.alden-nav.alden-nav-clean::before,
+.alden-nav.alden-nav-clean::after {
+  display: none !important;
+}
+
+.alden-nav.alden-nav-clean .nav-left,
+.alden-nav.alden-nav-clean .nav-right {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.alden-nav.alden-nav-clean .nav-brand img {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+
+/* Centrado en pantallas anchas y scroll lateral seguro si la pantalla es angosta */
+.alden-nav.alden-nav-clean .nav-pills {
+  position: relative;
+  z-index: 2;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 auto;
+  gap: 8px !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 4px;
+}
+
+.alden-nav.alden-nav-clean .nav-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.alden-nav.alden-nav-clean .nav-pill {
+  min-height: 36px;
+  padding: 7px 14px !important;
+  border-radius: 999px !important;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.9rem !important;
+  font-weight: 600;
+  text-shadow: none !important;
+  flex-shrink: 0;
+}
+
+.alden-nav.alden-nav-clean .nav-search-btn {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 !important;
+}
+
+.alden-nav.alden-nav-clean .nav-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.alden-nav.alden-nav-clean .nav-pill.active {
+  background: #ffffff !important;
+  color: #0b0b0d !important;
+  font-weight: 700 !important;
+}
+
+.alden-nav.alden-nav-clean .nav-pill.active::after {
+  display: none !important;
+}
+
+.alden-nav.alden-nav-clean .nav-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.alden-nav.alden-nav-clean .nav-profile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+}
+
+.alden-nav.alden-nav-clean .nav-profile-btn.active .nav-profile-avatar {
+  border-color: #ffffff;
+}
+
+.alden-nav.alden-nav-clean .nav-profile-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.alden-nav.alden-nav-clean .nav-cat-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: transparent;
+}
+
+.alden-nav.alden-nav-clean .nav-cat-menu {
+  z-index: 90 !important;
+  min-width: 210px;
+  background: #141418 !important;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.alden-nav.alden-nav-clean .nav-cat-caret {
+  filter: none;
+}
+
+.alden-nav.alden-nav-clean .nav-pill:focus-visible,
+.alden-nav.alden-nav-clean .nav-profile-btn:focus-visible,
+.alden-nav.alden-nav-clean .nav-brand:focus-visible {
+  border-radius: 999px;
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
+/* Quita el espacio muerto arriba del banner y páginas ya que la barra no flota encima */
+.alden-shell .hero {
+  padding-top: 28px !important;
+  padding-bottom: 28px !important;
+  min-height: clamp(300px, 72svh, 640px) !important;
+}
+
+.alden-shell .page-pad,
+.alden-shell .page-pad.has-top-pills {
+  padding-top: 20px !important;
+}
+
