@@ -6,8 +6,8 @@
 :root {
   --tv-rail-w: 86px;
   --tv-rail-w-expanded: 262px;
-  --tv-safe-x: clamp(32px, 3.2vw, 56px);
-  --tv-safe-y: clamp(24px, 2.8vh, 42px);
+  --tv-safe-x: clamp(32px, 4.2vw, 72px);
+  --tv-safe-y: clamp(24px, 3.2vh, 48px);
   --tv-focus-ring: 3.5px solid var(--accent-bright, #ff2e39);
 }
 
@@ -19,6 +19,12 @@ html.tv-mode {
 @media (min-width: 1500px) {
   html.tv-mode {
     font-size: 18px;
+  }
+}
+
+@media (min-width: 2400px) {
+  html.tv-mode {
+    font-size: 21px;
   }
 }
 
@@ -59,7 +65,7 @@ html.tv-mode {
   display: none !important;
 }
 
-/* ── Riel Lateral TV (Estilo Netflix / Google TV) ──────────── */
+/* ── Riel Lateral TV (Capa fija con fondo animado por transform) ── */
 .tv-rail {
   position: fixed;
   top: 0;
@@ -70,16 +76,34 @@ html.tv-mode {
   display: flex;
   flex-direction: column;
   padding: 22px 12px 20px;
-  background: linear-gradient(90deg, rgba(6, 6, 8, 0.98) 0%, rgba(10, 10, 13, 0.95) 85%, rgba(10, 10, 13, 0.9) 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
-  overflow: hidden;
+  background: transparent;
+  overflow: visible;
+  contain: layout style;
+}
+
+.tv-rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--tv-rail-w-expanded);
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(6, 6, 8, 0.98) 0%, rgba(10, 10, 13, 0.96) 82%, rgba(10, 10, 13, 0.9) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.09);
+  transform-origin: left center;
+  transform: scaleX(0.328);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 .tv-rail.is-expanded {
   width: var(--tv-rail-w-expanded);
-  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.85);
-  border-right-color: rgba(255, 255, 255, 0.14);
+}
+
+.tv-rail.is-expanded::before {
+  transform: scaleX(1);
+  border-right-color: rgba(255, 255, 255, 0.16);
 }
 
 .tv-rail-brand {
@@ -605,6 +629,7 @@ html.tv-mode .nf-action-btn:focus-visible,
 html.tv-mode .nf-option-btn:focus-visible,
 html.tv-mode .nf-pill-btn:focus-visible,
 html.tv-mode .nf-speed-btn:focus-visible,
+html.tv-mode .nf-scrubber:focus-visible,
 html.tv-mode .tv-zap-btn:focus-visible,
 html.tv-mode .profile-v3-circle-btn:focus-visible,
 html.tv-mode .profile-v3-history-card:focus-visible,
@@ -615,9 +640,10 @@ html.tv-mode .profile-v3-link-btn:focus-visible {
 }
 
 html.tv-mode .poster-card:focus-visible {
-  transform: scale(1.04) !important;
+  transform: scale(1.04);
+  will-change: transform;
   z-index: 5;
-  outline: none !important;
+  outline: none;
 }
 
 html.tv-mode .poster-card:focus-visible .poster-media {
@@ -862,3 +888,478 @@ html.tv-mode .tv-card:focus-visible {
     padding: 16px 16px 16px calc(var(--tv-rail-w) + 10px);
   }
 }
+
+/* ── Riel colapsado: evitar clics fantasmas en etiquetas ocultas ── */
+.tv-rail:not(.is-expanded) .tv-rail-label,
+.tv-rail:not(.is-expanded) .tv-rail-live-tag,
+.tv-rail:not(.is-expanded) .tv-rail-profile-meta,
+.tv-rail:not(.is-expanded) .tv-rail-wordmark {
+  pointer-events: none;
+}
+
+/* ── Hero Preview Dinámico (estilo Netflix TV) ─────────────── */
+@keyframes heroSoftFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.alden-tv-shell .hero-backdrop {
+  animation: heroSoftFade 320ms ease;
+}
+
+.alden-tv-shell .hero-content {
+  animation: heroSoftFade 240ms ease;
+}
+
+.hero-top10-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+}
+
+.hero-preview-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(229, 9, 20, 0.26);
+  border: 1px solid rgba(255, 46, 57, 0.55);
+  color: #ffd7da;
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+}
+
+.hero-rating {
+  color: #facc15;
+  font-weight: 700;
+}
+
+.hero-hd-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.hero-genres-inline {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ── Continuar viendo 16:9 horizontal (estilo Netflix) ─────── */
+.alden-tv-shell .row-scroll.is-continue {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(272px, 316px);
+  gap: 18px;
+  overflow-x: auto;
+  padding: 12px 6px 18px;
+  scrollbar-width: none;
+  scroll-behavior: auto !important;
+}
+
+.alden-tv-shell .row-scroll.is-continue::-webkit-scrollbar {
+  display: none;
+}
+
+.poster-card.is-landscape {
+  width: 100%;
+  text-align: left;
+}
+
+.poster-card.is-landscape .poster-media {
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+}
+
+.poster-card.is-landscape .poster-meta {
+  padding: 10px 4px 0;
+}
+
+.poster-card.is-landscape .poster-name {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.poster-card.is-landscape .poster-sub {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.66);
+  margin-top: 2px;
+}
+
+.poster-menu-hint {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(10, 10, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.poster-card:focus-visible .poster-menu-hint,
+.poster-card:hover .poster-menu-hint {
+  opacity: 1;
+}
+
+.alden-tv-shell .catalog-row.is-continue-row {
+  content-visibility: visible;
+}
+
+/* ── Skeleton cinematográfico para carga inicial ───────────── */
+@keyframes tvSkelPulse {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.tv-skel {
+  border-radius: 10px;
+  background: linear-gradient(90deg, #121216 25%, #1d1d24 50%, #121216 75%);
+  background-size: 220% 100%;
+  animation: tvSkelPulse 1.4s ease-in-out infinite;
+}
+
+.tv-skeleton-hero {
+  min-height: min(68vh, 600px);
+  padding: 120px var(--tv-safe-x) 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.tv-skel-kicker {
+  width: 140px;
+  height: 18px;
+}
+
+.tv-skel-title {
+  width: min(480px, 60vw);
+  height: 54px;
+}
+
+.tv-skel-meta {
+  width: 240px;
+  height: 18px;
+}
+
+.tv-skel-line {
+  width: min(560px, 68vw);
+  height: 16px;
+}
+
+.tv-skel-line.short {
+  width: min(360px, 44vw);
+}
+
+.tv-skel-btns {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.tv-skel-btn {
+  width: 164px;
+  height: 50px;
+  border-radius: 12px;
+}
+
+.tv-skel-btn.secondary {
+  width: 138px;
+}
+
+.tv-skeleton-rows {
+  padding: 8px var(--tv-safe-x) 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.tv-skel-row-title {
+  width: 220px;
+  height: 24px;
+  margin-bottom: 14px;
+}
+
+.tv-skeleton-cards {
+  display: flex;
+  gap: 18px;
+  overflow: hidden;
+}
+
+.tv-skel-card {
+  width: 196px;
+  aspect-ratio: 2 / 3;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+
+.tv-skel-card.is-landscape {
+  width: 296px;
+  aspect-ratio: 16 / 9;
+}
+
+/* ── Menú rápido contextual (Continuar viendo) ─────────────── */
+.tv-quick-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  background: rgba(0, 0, 0, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.tv-quick-menu {
+  width: min(440px, 92vw);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #121218;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.tv-quick-menu-preview {
+  position: relative;
+  aspect-ratio: 16 / 7;
+  background: #0a0a0e;
+  overflow: hidden;
+}
+
+.tv-quick-menu-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tv-quick-menu-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #121218 0%, rgba(18, 18, 24, 0.25) 70%, transparent 100%);
+}
+
+.tv-quick-menu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px 8px;
+}
+
+.tv-quick-menu-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.tv-quick-menu-sub {
+  font-size: 0.84rem;
+  color: rgba(255, 255, 255, 0.68);
+  margin-top: 2px;
+}
+
+.tv-quick-menu-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 20px 20px;
+}
+
+.tv-quick-menu-actions .nf-option-btn {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.tv-quick-menu-actions .nf-option-btn.is-primary {
+  background: #ffffff;
+  color: #000000;
+  font-weight: 800;
+}
+
+.tv-quick-menu-actions .nf-option-btn.is-danger {
+  color: #ff8a90;
+  border-color: rgba(229, 9, 20, 0.35);
+}
+
+/* ── OSD de zapping estilo decodificador (TV en vivo) ──────── */
+.tv-live-osd {
+  position: absolute;
+  left: var(--tv-safe-x);
+  bottom: var(--tv-safe-y);
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: min(540px, 84vw);
+  padding: 14px 20px;
+  border-radius: 16px;
+  background: rgba(10, 10, 14, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  pointer-events: none;
+  animation: heroSoftFade 160ms ease;
+}
+
+.tv-live-osd-num {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--accent, #e50914);
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.tv-live-osd-logo {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 4px;
+  flex-shrink: 0;
+}
+
+.tv-live-osd-logo.is-fallback {
+  display: grid;
+  place-items: center;
+  color: var(--accent-bright, #ff2e39);
+}
+
+.tv-live-osd-info {
+  min-width: 0;
+}
+
+.tv-live-osd-name {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-live-osd-meta {
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.72);
+  margin-top: 2px;
+}
+
+/* ── Lista lateral rápida de canales en el reproductor ─────── */
+.nf-sheet-backdrop.is-drawer {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.nf-sheet.tv-channel-drawer {
+  width: min(390px, 86vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+}
+
+.tv-channel-drawer-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px 24px;
+}
+
+.tv-drawer-ch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.tv-drawer-ch-num {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.56);
+  font-variant-numeric: tabular-nums;
+  width: 26px;
+  flex-shrink: 0;
+}
+
+.tv-drawer-ch-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+
+.tv-drawer-ch-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tv-drawer-ch-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-drawer-ch-group {
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* ── Modo TV Box rápido (cero animaciones pesadas) ─────────── */
+html[data-fast-mode="on"] .hero-backdrop,
+html[data-fast-mode="on"] .hero-content,
+html[data-fast-mode="on"] .tv-skel,
+html[data-fast-mode="on"] .tv-live-osd,
+html[data-fast-mode="on"] .tv-rail::before,
+html[data-fast-mode="on"] .tv-rail-label,
+html[data-fast-mode="on"] .tv-rail-live-tag,
+html[data-fast-mode="on"] .tv-rail-profile-meta,
+html[data-fast-mode="on"] .tv-rail-wordmark {
+  animation: none !important;
+  transition: none !important;
+}
+
+html[data-fast-mode="on"] .poster-card:focus-visible,
+html[data-fast-mode="on"] .tv-card:focus-visible {
+  transform: none !important;
+  will-change: auto;
+}
+
