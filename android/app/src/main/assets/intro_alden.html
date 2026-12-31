@@ -82,9 +82,26 @@
   /* Fundido a negro al final */
   body.saliendo #c,
   body.saliendo #aro,
-  body.saliendo #tv-badge{
+  body.saliendo #tv-badge,
+  body.saliendo #skip-hint{
     opacity:0 !important;
     transition:opacity .7s ease;
+  }
+  #skip-hint{
+    position:fixed;
+    right:32px;
+    bottom:26px;
+    font-family:system-ui,-apple-system,sans-serif;
+    font-size:13px;
+    font-weight:600;
+    letter-spacing:0.04em;
+    color:rgba(255,255,255,0.62);
+    background:rgba(12,12,16,0.58);
+    border:1px solid rgba(255,255,255,0.16);
+    padding:6px 14px;
+    border-radius:999px;
+    z-index:20;
+    pointer-events:none;
   }
 </style>
 </head>
@@ -92,6 +109,7 @@
 <div id="bg"></div>
 <canvas id="c" aria-label="ALDEN TV"></canvas>
 <div id="tv-badge" aria-hidden="true">TV</div>
+<div id="skip-hint" aria-hidden="true">OK para saltar</div>
 <div id="aro" aria-hidden="true">
   <svg viewBox="0 0 60 60">
     <circle cx="30" cy="30" r="24" fill="none" stroke="rgba(229,9,20,0.28)" stroke-width="4"></circle>
@@ -878,13 +896,34 @@
     }
   });
 
-  // Permite que la app nativa salte la intro en cualquier momento
+  // Permite que la app nativa o el control remoto salten la intro en cualquier momento
   window.saltarIntro = function () {
     if (done) return;
     iniciarFundido();
     if (endTimer) window.clearTimeout(endTimer);
     endTimer = window.setTimeout(fin, 250);
   };
+
+  document.addEventListener('keydown', function (e) {
+    if (done || fading) return;
+    var k = e.key || '';
+    var code = e.keyCode || 0;
+    if (
+      k === 'Enter' ||
+      k === ' ' ||
+      k === 'Escape' ||
+      k === 'Backspace' ||
+      k === 'BrowserBack' ||
+      code === 13 ||
+      code === 23 ||
+      code === 66 ||
+      code === 4 ||
+      code === 27
+    ) {
+      e.preventDefault();
+      window.saltarIntro();
+    }
+  });
 
   window.addEventListener('resize', resize);
   resize();
@@ -900,3 +939,4 @@
 </script>
 </body>
 </html>
+
