@@ -4960,3 +4960,165 @@ html[data-theme] .clip-preview-btn:hover .clip-play-circle {
   }
 }
 
+/* ── Estilo TV completo: sin cápsula + barra Netflix TV + Hero tarjeta ── */
+html.tv-mode .alden-bottom-nav {
+  display: none !important;
+}
+
+html.tv-mode .alden-shell.has-bottom-nav .alden-footer {
+  padding-bottom: 42px;
+}
+
+/* Mantiene visible la barra superior también en Mi Alden */
+html.tv-mode body.is-profile-view .alden-nav {
+  display: flex !important;
+}
+
+html.tv-mode .alden-nav.nav-tv-style {
+  position: relative;
+  inset: auto;
+  min-height: 70px;
+  padding: 14px max(48px, 4vw);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: var(--bg-canvas, #000000);
+}
+
+html.tv-mode .alden-nav.nav-tv-style::before,
+html.tv-mode .alden-nav.nav-tv-style::after {
+  display: none;
+}
+
+.nav-left,
+.nav-right {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.nav-profile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.nav-profile-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1;
+  border: 1.5px solid rgba(255, 255, 255, 0.3);
+}
+
+.nav-profile-btn.active .nav-profile-avatar {
+  border-color: #ffffff;
+}
+
+.nav-profile-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html.tv-mode .nav-pills {
+  justify-content: center;
+  gap: 14px;
+  overflow: visible;
+}
+
+html.tv-mode .nav-pill {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  text-shadow: none;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.94rem;
+}
+
+html.tv-mode .nav-search-btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+html.tv-mode .nav-pill:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+html.tv-mode .nav-pill.active {
+  background: #ffffff;
+  color: #0b0b0d;
+  font-weight: 800;
+}
+
+html.tv-mode .nav-pill.active::after {
+  display: none;
+}
+
+html.tv-mode .nav-pill:focus-visible,
+html.tv-mode .nav-profile-btn:focus-visible,
+html.tv-mode .nav-brand:focus-visible {
+  border-radius: 999px;
+  outline: 3px solid #ffffff;
+  outline-offset: 3px;
+}
+
+html.tv-mode .nav-cat-menu {
+  z-index: 10;
+  min-width: 220px;
+  background: #141418;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+
+html.tv-mode .nav-cat-caret {
+  filter: none;
+}
+
+/* Banner principal en tarjeta redondeada */
+html.tv-mode .hero {
+  min-height: clamp(320px, 60vh, 540px);
+  min-height: clamp(320px, 60svh, 540px);
+  margin: 0 max(48px, 4vw) 24px;
+  padding: 36px 40px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+html.tv-mode .hero-backdrop {
+  transform: none;
+}
+
+html.tv-mode .hero-dots {
+  right: 28px;
+  bottom: 20px;
+}
+
+html.tv-mode .page-pad,
+html.tv-mode .page-pad.has-top-pills {
+  padding-top: 24px;
+}
+
