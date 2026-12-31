@@ -11,13 +11,13 @@
   --ink-secondary: #b8b8b8;
   --ink-muted: #808080;
 
-  /* Cambia --accent a #e50914 si prefieres acentos rojos en toda la app */
-  --accent: #e2a24a;
-  --accent-bright: #f0b96a;
-  --accent-deep: #be7b24;
-  --accent-soft: rgba(226, 162, 74, 0.16);
-  --accent-ring: rgba(226, 162, 74, 0.42);
-  --accent-ink: #120f0b;
+  /* Acento principal Netflix-red desde el primer frame (sin flash ámbar) */
+  --accent: #e50914;
+  --accent-bright: #ff2e39;
+  --accent-deep: #b20710;
+  --accent-soft: rgba(229, 9, 20, 0.18);
+  --accent-ring: rgba(229, 9, 20, 0.45);
+  --accent-ink: #ffffff;
 
   /* Controles del hero y badge TOP 10 (cambia a var(--accent) si lo quieres dorado) */
   --hero-play-bg: #ffffff;
