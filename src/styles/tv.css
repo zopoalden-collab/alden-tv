@@ -1,0 +1,864 @@
+/* ============================================================
+   Alden TV — Interfaz 10-foot estilo Smart TV / Android TV
+   Optimizada para control remoto (D-pad), 16:9 y máxima fluidez
+   ============================================================ */
+
+:root {
+  --tv-rail-w: 86px;
+  --tv-rail-w-expanded: 262px;
+  --tv-safe-x: clamp(32px, 3.2vw, 56px);
+  --tv-safe-y: clamp(24px, 2.8vh, 42px);
+  --tv-focus-ring: 3.5px solid var(--accent-bright, #ff2e39);
+}
+
+html.tv-mode {
+  font-size: 16.5px;
+  background: var(--bg-canvas, #000000);
+}
+
+@media (min-width: 1500px) {
+  html.tv-mode {
+    font-size: 18px;
+  }
+}
+
+/* ── Shell principal con riel lateral izquierdo ─────────────── */
+.alden-tv-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--bg-canvas, #000000);
+  color: var(--ink-primary, #f5f5f5);
+  position: relative;
+  overflow-x: clip;
+}
+
+.alden-tv-main {
+  margin-left: var(--tv-rail-w);
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+  padding-bottom: 48px;
+}
+
+.alden-tv-footer {
+  margin-left: var(--tv-rail-w);
+  padding: 28px var(--tv-safe-x) 42px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.78rem;
+  color: var(--ink-muted, rgba(255, 255, 255, 0.5));
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-canvas, #000000);
+}
+
+/* Ocultar navegación móvil legacy por seguridad */
+.alden-nav,
+.alden-bottom-nav {
+  display: none !important;
+}
+
+/* ── Riel Lateral TV (Estilo Netflix / Google TV) ──────────── */
+.tv-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--tv-rail-w);
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 12px 20px;
+  background: linear-gradient(90deg, rgba(6, 6, 8, 0.98) 0%, rgba(10, 10, 13, 0.95) 85%, rgba(10, 10, 13, 0.9) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease;
+  overflow: hidden;
+}
+
+.tv-rail.is-expanded {
+  width: var(--tv-rail-w-expanded);
+  box-shadow: 24px 0 60px rgba(0, 0, 0, 0.85);
+  border-right-color: rgba(255, 255, 255, 0.14);
+}
+
+.tv-rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 10px 22px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tv-rail-logo {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.tv-rail-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.tv-rail.is-expanded .tv-rail-wordmark {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.tv-rail-name {
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+}
+
+.tv-rail-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent, #e50914);
+  color: var(--accent-ink, #ffffff);
+  line-height: 1.3;
+}
+
+.tv-rail-nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding-right: 2px;
+}
+
+.tv-rail-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.tv-rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tv-rail-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.tv-rail-item.active {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.tv-rail-item:focus-visible {
+  outline: none;
+  color: #ffffff;
+  background: var(--accent-soft, rgba(229, 9, 20, 0.22));
+  border-color: var(--accent-bright, #ff2e39);
+}
+
+.tv-rail-indicator {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 0;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent-bright, #ff2e39);
+}
+
+.tv-rail-item.active .tv-rail-indicator {
+  height: 24px;
+}
+
+.tv-rail-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tv-rail-item.is-live .tv-rail-icon {
+  color: #ff4d57;
+}
+
+.tv-rail-label,
+.tv-rail-live-tag,
+.tv-rail-profile-meta {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+
+.tv-rail.is-expanded .tv-rail-label,
+.tv-rail.is-expanded .tv-rail-live-tag,
+.tv-rail.is-expanded .tv-rail-profile-meta {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.tv-rail-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-rail-live-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #e50914;
+  color: #ffffff;
+}
+
+.tv-rail-footer {
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.tv-rail-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tv-rail-profile:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.tv-rail-profile:focus-visible {
+  outline: none;
+  border-color: var(--accent-bright, #ff2e39);
+  background: var(--accent-soft, rgba(229, 9, 20, 0.2));
+}
+
+.tv-rail-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent, #e50914);
+  color: var(--accent-ink, #ffffff);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.tv-rail-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tv-rail-profile-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tv-rail-profile-name {
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-rail-profile-sub {
+  font-size: 0.7rem;
+  color: var(--ink-muted, rgba(255, 255, 255, 0.55));
+}
+
+/* ── Barra superior minimalista TV (Reloj + hints control) ─── */
+.tv-topbar {
+  position: fixed;
+  top: 0;
+  left: var(--tv-rail-w);
+  right: 0;
+  height: 68px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--tv-safe-x);
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.tv-topbar.is-over-hero {
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0) 100%);
+}
+
+.tv-topbar-section {
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 14, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tv-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.tv-hint-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tv-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.74);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+.tv-hint kbd {
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(20, 20, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.tv-clock {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+/* ── Hero 16:9 Cinematográfico TV ───────────────────────────── */
+.alden-tv-shell .hero {
+  position: relative;
+  min-height: min(76vh, 680px);
+  padding: 108px var(--tv-safe-x) 44px !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+}
+
+.alden-tv-shell .hero-backdrop {
+  background-image: var(--hero-bg-desktop) !important;
+  background-position: center 18%;
+  background-size: cover;
+}
+
+.alden-tv-shell .hero-scrim {
+  background:
+    linear-gradient(90deg, var(--bg-canvas, #000000) 0%, rgba(0, 0, 0, 0.84) 36%, rgba(0, 0, 0, 0.25) 70%, rgba(0, 0, 0, 0.05) 100%),
+    linear-gradient(to top, var(--bg-canvas, #000000) 0%, rgba(0, 0, 0, 0.72) 22%, rgba(0, 0, 0, 0.14) 55%, rgba(0, 0, 0, 0.36) 100%) !important;
+}
+
+.alden-tv-shell .hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 660px;
+  text-align: left;
+  align-items: flex-start;
+  margin: 0;
+}
+
+.alden-tv-shell .hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 12px;
+}
+
+.alden-tv-shell .hero-kicker-tv-pill {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--accent, #e50914);
+  color: var(--accent-ink, #ffffff);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+}
+
+.alden-tv-shell .hero-logo {
+  max-width: min(460px, 44vw);
+  max-height: 138px;
+  margin: 0 0 14px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+.alden-tv-shell .hero-title {
+  font-size: clamp(2.1rem, 4.2vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.06;
+  margin: 0 0 12px;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.85);
+}
+
+.alden-tv-shell .hero-meta,
+.alden-tv-shell .hero-genres {
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.86);
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.alden-tv-shell .hero-overview {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 1.48;
+  color: rgba(255, 255, 255, 0.84);
+  max-width: 580px;
+  margin: 0 0 22px;
+}
+
+.alden-tv-shell .hero-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: flex-start;
+}
+
+.alden-tv-shell .btn-hero-play,
+.alden-tv-shell .btn-hero-secondary {
+  min-height: 50px;
+  padding: 12px 26px;
+  font-size: 1rem;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+.alden-tv-shell .hero-dots {
+  position: absolute;
+  right: var(--tv-safe-x);
+  bottom: 42px;
+  left: auto;
+  transform: none;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Filas de catálogo y páginas interiores TV ─────────────── */
+.alden-tv-shell .rows-wrap {
+  padding: 6px var(--tv-safe-x) 48px !important;
+  position: relative;
+  z-index: 2;
+}
+
+.alden-tv-shell .rows-wrap.is-embedded {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+.alden-tv-shell .page-pad {
+  padding: 84px var(--tv-safe-x) 52px !important;
+}
+
+.alden-tv-shell .catalog-row {
+  margin-bottom: 30px;
+}
+
+.alden-tv-shell .row-title,
+.alden-tv-shell .row-title-btn {
+  font-size: 1.24rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.alden-tv-shell .row-scroll.is-standard {
+  grid-auto-columns: minmax(176px, 212px);
+  gap: 18px;
+  padding: 12px 6px 18px;
+  scroll-behavior: auto !important;
+}
+
+.alden-tv-shell .row-scroll.is-top10 {
+  padding: 12px 6px 18px;
+  gap: 24px;
+  scroll-behavior: auto !important;
+}
+
+.alden-tv-shell .poster-grid {
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 20px;
+}
+
+/* ── Barra de vista previa rápida del foco ─────────────────── */
+.tv-focus-banner {
+  position: fixed;
+  right: var(--tv-safe-x);
+  bottom: 22px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(12, 12, 16, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+}
+
+.tv-focus-banner-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-focus-banner-meta {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--accent-bright, #ff2e39);
+  flex-shrink: 0;
+}
+
+/* ── Anillos de foco TV ultra nítidos (sin lag) ────────────── */
+html.tv-mode .btn:focus-visible,
+html.tv-mode .chip:focus-visible,
+html.tv-mode .filter-select:focus-visible,
+html.tv-mode .row-title-btn:focus-visible,
+html.tv-mode .row-chevron:focus-visible,
+html.tv-mode .tv-card:focus-visible,
+html.tv-mode .tv-kb-key:focus-visible,
+html.tv-mode .modal-close:focus-visible,
+html.tv-mode .detail-hero-play:focus-visible,
+html.tv-mode .detail-action-btn:focus-visible,
+html.tv-mode .detail-tab:focus-visible,
+html.tv-mode .detail-season-select:focus-visible,
+html.tv-mode .detail-episode-row:focus-visible,
+html.tv-mode .nf-icon-btn:focus-visible,
+html.tv-mode .nf-play-btn:focus-visible,
+html.tv-mode .nf-seek-btn:focus-visible,
+html.tv-mode .nf-action-btn:focus-visible,
+html.tv-mode .nf-option-btn:focus-visible,
+html.tv-mode .nf-pill-btn:focus-visible,
+html.tv-mode .nf-speed-btn:focus-visible,
+html.tv-mode .tv-zap-btn:focus-visible,
+html.tv-mode .profile-v3-circle-btn:focus-visible,
+html.tv-mode .profile-v3-history-card:focus-visible,
+html.tv-mode .profile-v3-change-pill:focus-visible,
+html.tv-mode .profile-v3-link-btn:focus-visible {
+  outline: var(--tv-focus-ring) !important;
+  outline-offset: 2px;
+}
+
+html.tv-mode .poster-card:focus-visible {
+  transform: scale(1.04) !important;
+  z-index: 5;
+  outline: none !important;
+}
+
+html.tv-mode .poster-card:focus-visible .poster-media {
+  outline: 4px solid var(--accent-bright, #ff2e39);
+  outline-offset: 2px;
+  border-color: var(--accent-bright, #ff2e39);
+}
+
+html.tv-mode .tv-card:focus-visible {
+  background: var(--accent-soft, rgba(229, 9, 20, 0.2)) !important;
+  border-color: var(--accent-bright, #ff2e39) !important;
+  transform: scale(1.02);
+}
+
+/* ── Vista Búsqueda TV con teclado en pantalla ─────────────── */
+.tv-search-layout {
+  display: grid;
+  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+  gap: 32px;
+  padding: 86px var(--tv-safe-x) 48px;
+  align-items: start;
+}
+
+.tv-search-left {
+  position: sticky;
+  top: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tv-search-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #121216;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+}
+
+.tv-search-input-wrap:focus-within {
+  border-color: var(--accent-bright, #ff2e39);
+}
+
+.tv-search-input-icon {
+  color: var(--accent-bright, #ff2e39);
+  flex-shrink: 0;
+}
+
+.tv-search-input-wrap input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 1.08rem;
+  font-weight: 600;
+}
+
+.tv-search-clear-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tv-kb {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #0e0e12;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tv-kb-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tv-kb-key {
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #1b1b21;
+  color: #f5f5f5;
+  font-size: 1.02rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.tv-kb-key:hover,
+.tv-kb-key:focus-visible {
+  background: var(--accent, #e50914);
+  color: #ffffff;
+  border-color: var(--accent-bright, #ff2e39);
+}
+
+.tv-kb-key.is-space {
+  grid-column: span 3;
+  font-size: 0.86rem;
+}
+
+.tv-kb-key.is-danger {
+  background: rgba(229, 9, 20, 0.2);
+  border-color: rgba(229, 9, 20, 0.45);
+}
+
+.tv-search-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-search-quick-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted, rgba(255, 255, 255, 0.55));
+}
+
+.tv-search-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tv-search-results-head {
+  margin-bottom: 18px;
+}
+
+.tv-loading-box {
+  padding: 64px;
+  display: flex;
+  justify-content: center;
+}
+
+/* ── TV en Vivo mejorada (tarjetas numeradas estilo decodificador) ── */
+.alden-tv-shell .tv-grid {
+  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)) !important;
+  gap: 16px !important;
+}
+
+.alden-tv-shell .tv-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #121217;
+  border: 2px solid rgba(255, 255, 255, 0.09);
+  text-align: left;
+  position: relative;
+}
+
+.tv-ch-num {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.42);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Controles de Zapping CH+ / CH- en el reproductor ──────── */
+.tv-zap-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tv-zap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(16, 16, 20, 0.85);
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tv-zap-btn:hover {
+  background: var(--accent, #e50914);
+  border-color: var(--accent-bright, #ff2e39);
+}
+
+/* ── Modales y Perfil adaptados al ancho TV ────────────────── */
+.alden-tv-shell .modal-backdrop {
+  padding: 28px 40px 28px calc(var(--tv-rail-w) + 28px);
+}
+
+.alden-tv-shell .profile-v3-page {
+  padding-top: 0;
+}
+
+.alden-tv-shell .profile-v3-banner {
+  height: 220px;
+}
+
+/* Responsive fallback para pantallas estrechas (preview en ventanas pequeñas) */
+@media (max-width: 960px) {
+  :root {
+    --tv-rail-w: 68px;
+    --tv-rail-w-expanded: 220px;
+    --tv-safe-x: 20px;
+  }
+
+  .tv-hint-group {
+    display: none;
+  }
+
+  .tv-search-layout {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .tv-search-left {
+    position: static;
+  }
+
+  .alden-tv-shell .modal-backdrop {
+    padding: 16px 16px 16px calc(var(--tv-rail-w) + 10px);
+  }
+}

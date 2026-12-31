@@ -1,0 +1,36 @@
+# Configuración de despliegue para Fly.io
+# Uso:
+#   fly launch --no-deploy
+#   fly secrets set TMDB_API_KEY="tu_api_key" STREAM_SIGN_KEY="$(openssl rand -hex 32)" ALDEN_TRUST_PROXY=1
+#   fly deploy
+
+app = "alden-app"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ALDEN_HOST = "0.0.0.0"
+  ALDEN_PORT = "8000"
+  ALDEN_TRUST_PROXY = "1"
+  ALDEN_PLUTO_ENABLED = "1"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "15s"
+  method = "GET"
+  path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

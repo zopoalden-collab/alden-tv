@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ALDEN TV</title>
+<style>
+  html,body{
+    margin:0;
+    padding:0;
+    width:100%;
+    height:100%;
+    height:100dvh;
+    background:#000;
+    overflow:hidden;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;
+    user-select:none;
+  }
+  #bg{
+    position:fixed;
+    top:0;right:0;bottom:0;left:0;
+    pointer-events:none;
+    background:#000;
+  }
+  #c{
+    position:fixed;
+    top:0;right:0;bottom:0;left:0;
+    width:100%;
+    height:100%;
+    display:block;
+    opacity:1;
+    transition:opacity .7s ease;
+  }
+  #tv-badge{
+    position:fixed;
+    left:50%;
+    bottom:102px;
+    transform:translateX(-50%);
+    padding:4px 16px;
+    border-radius:999px;
+    background:#e50914;
+    color:#ffffff;
+    font:800 13px/1.2 system-ui,-apple-system,sans-serif;
+    letter-spacing:.28em;
+    text-indent:.28em;
+    box-shadow:0 0 22px rgba(229,9,20,0.65);
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .55s ease;
+  }
+  #tv-badge.visible{opacity:1}
+  /* Aro giratorio inferior */
+  #aro{
+    position:fixed;
+    left:50%;
+    bottom:36px;
+    bottom:calc(36px + env(safe-area-inset-bottom,0px));
+    width:46px;
+    height:46px;
+    margin-left:-23px;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .45s ease;
+  }
+  #aro svg{
+    width:100%;
+    height:100%;
+    display:block;
+    -webkit-animation:giro 1.4s linear infinite;
+    animation:giro 1.4s linear infinite;
+  }
+  #aro.visible{opacity:1}
+  @-webkit-keyframes giro{
+    from{-webkit-transform:rotate(0deg)}
+    to{-webkit-transform:rotate(360deg)}
+  }
+  @keyframes giro{
+    from{transform:rotate(0deg)}
+    to{transform:rotate(360deg)}
+  }
+  /* Fundido a negro al final */
+  body.saliendo #c,
+  body.saliendo #aro,
+  body.saliendo #tv-badge{
+    opacity:0 !important;
+    transition:opacity .7s ease;
+  }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<canvas id="c" aria-label="ALDEN TV"></canvas>
+<div id="tv-badge" aria-hidden="true">TV</div>
+<div id="aro" aria-hidden="true">
+  <svg viewBox="0 0 60 60">
+    <circle cx="30" cy="30" r="24" fill="none" stroke="rgba(229,9,20,0.28)" stroke-width="4"></circle>
+    <circle cx="30" cy="30" r="24" fill="none" stroke="rgba(255,75,85,1)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="43 160"></circle>
+  </svg>
+</div>
+<script>
+(function () {
+  var DESPUES = '';        // ej: 'inicio.html' (vacio si la app nativa cambia de pantalla)
+  var DUR_TOTAL = 5.2;     // duracion total de la intro (segundos)
+  var FADE_DUR = 0.7;      // fundido a negro al final (segundos)
+  var ARO_DESDE = 3.3;     // segundo en que aparece el aro inferior
+  var MOSTRAR_ARO = true;  // pon false si quieres la intro limpia sin aro
+  var USAR_SONIDO = true;  // audio sintetizado sutil (sin archivos externos)
+
+  var canvas = document.getElementById('c');
+  var aro = document.getElementById('aro');
+  var body = document.body;
+  if (!canvas || !canvas.getContext) return;
+
+  var ctx = canvas.getContext('2d');
+  var logoCanvas = document.createElement('canvas');
+  var lctx = logoCanvas.getContext('2d');
+  var grainCanvas = document.createElement('canvas');
+  var gctx = grainCanvas.getContext('2d');
+  var grainPattern = null;
+
+  var W = 0, H = 0, dpr = 1, cx = 0, cy = 0, baseScale = 1;
+  var logoPadX = 64, logoPadY = 48;
+  var logoW = 1, logoH = 1;
+
+  var done = false;
+  var fading = false;
+  var rafId = 0;
+  var endTimer = 0;
+  var safetyTimer = 0;
+  var startTime = 0;
+  var fadeStart = 0;
+  var audioCtx = null;
+  var masterGain = null;
+  var audioStarted = false;
+  var sparkFired = false;
+
+  // Helpers matematicos (ES5 puro)
+  function clamp(v, a, b) {
+    return v < a ? a : (v > b ? b : v);
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+  function easeOutCubic(t) {
+    t = clamp(t, 0, 1);
+    return 1 - Math.pow(1 - t, 3);
+  }
+  function easeOutQuart(t) {
+    t = clamp(t, 0, 1);
+    return 1 - Math.pow(1 - t, 4);
+  }
+  function easeInOutCubic(t) {
+    t = clamp(t, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+  function seg(t, a, b) {
+    return clamp((t - a) / (b - a), 0, 1);
+  }
+
+  // Trazados vectoriales exactos de A L D E N (altura = 100, trazo ~16)
+  function pathA(c) {
+    c.moveTo(33, 0);
+    c.lineTo(51, 0);
+    c.lineTo(84, 100);
+    c.lineTo(67, 100);
+    c.lineTo(59.74, 78);
+    c.lineTo(24.26, 78);
+    c.lineTo(17, 100);
+    c.lineTo(0, 100);
+    c.closePath();
+    c.moveTo(42, 24.2);
+    c.lineTo(29.21, 63);
+    c.lineTo(54.79, 63);
+    c.closePath();
+  }
+  function pathAOuter(c) {
+    c.moveTo(33, 0);
+    c.lineTo(51, 0);
+    c.lineTo(84, 100);
+    c.lineTo(67, 100);
+    c.lineTo(59.74, 78);
+    c.lineTo(24.26, 78);
+    c.lineTo(17, 100);
+    c.lineTo(0, 100);
+    c.closePath();
+  }
+  function pathAInner(c) {
+    c.moveTo(42, 24.2);
+    c.lineTo(29.21, 63);
+    c.lineTo(54.79, 63);
+    c.closePath();
+  }
+  function pathL(c) {
+    c.moveTo(0, 0);
+    c.lineTo(16, 0);
+    c.lineTo(16, 84);
+    c.lineTo(62, 84);
+    c.lineTo(62, 100);
+    c.lineTo(0, 100);
+    c.closePath();
+  }
+  function pathD(c) {
+    c.moveTo(0, 0);
+    c.lineTo(28, 0);
+    c.arc(28, 50, 50, -Math.PI / 2, Math.PI / 2, false);
+    c.lineTo(0, 100);
+    c.closePath();
+    c.moveTo(16, 16);
+    c.lineTo(16, 84);
+    c.lineTo(28, 84);
+    c.arc(28, 50, 34, Math.PI / 2, -Math.PI / 2, true);
+    c.closePath();
+  }
+  function pathE(c) {
+    c.moveTo(0, 0);
+    c.lineTo(66, 0);
+    c.lineTo(66, 16);
+    c.lineTo(16, 16);
+    c.lineTo(16, 42.5);
+    c.lineTo(58, 42.5);
+    c.lineTo(58, 57.5);
+    c.lineTo(16, 57.5);
+    c.lineTo(16, 84);
+    c.lineTo(66, 84);
+    c.lineTo(66, 100);
+    c.lineTo(0, 100);
+    c.closePath();
+  }
+  function pathN(c) {
+    c.moveTo(0, 0);
+    c.lineTo(16.5, 0);
+    c.lineTo(62, 70);
+    c.lineTo(62, 0);
+    c.lineTo(78, 0);
+    c.lineTo(78, 100);
+    c.lineTo(61.5, 100);
+    c.lineTo(16, 30);
+    c.lineTo(16, 100);
+    c.lineTo(0, 100);
+    c.closePath();
+  }
+
+  // Ancho total normalizado = 424; centro = 212
+  var GLYPHS = [
+    { x: 0,   w: 84, draw: pathA, t0: 1.65 },
+    { x: 100, w: 62, draw: pathL, t0: 1.92 },
+    { x: 170, w: 78, draw: pathD, t0: 2.04 },
+    { x: 264, w: 66, draw: pathE, t0: 2.16 },
+    { x: 346, w: 78, draw: pathN, t0: 2.28 }
+  ];
+  var TOTAL_W = 424;
+  var HALF_W = 212;
+  var A_CENTER_REL = 42 - HALF_W; // -170
+
+  // Textura sutil de grano cinematografico (se genera una sola vez)
+  function crearGrano() {
+    try {
+      var sz = 128;
+      grainCanvas.width = sz;
+      grainCanvas.height = sz;
+      var img = gctx.createImageData(sz, sz);
+      var d = img.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var v = Math.floor(Math.random() * 255);
+        d[i] = v;
+        d[i + 1] = Math.floor(v * 0.65);
+        d[i + 2] = Math.floor(v * 0.68);
+        d[i + 3] = 10;
+      }
+      gctx.putImageData(img, 0, 0);
+      grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+    } catch (eG) {}
+  }
+
+  // Particulas ambientales (brasas/bokeh carmesi)
+  var dust = [];
+  for (var i = 0; i < 46; i++) {
+    dust.push({
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.018,
+      vy: -0.008 - Math.random() * 0.022,
+      r: 0.9 + Math.random() * 2.4,
+      a: 0.18 + Math.random() * 0.55,
+      ph: Math.random() * Math.PI * 2
+    });
+  }
+
+  // Listones verticales de luz (estilo cinema streaming)
+  var ribbons = [];
+  for (var r = 0; r < 18; r++) {
+    ribbons.push({
+      pos: (r / 17) - 0.5,
+      w: 0.012 + Math.random() * 0.036,
+      h: 0.45 + Math.random() * 0.65,
+      speed: 0.35 + Math.random() * 0.55,
+      hue: r % 3 === 0 ? '255,60,72' : (r % 3 === 1 ? '229,9,20' : '155,8,18'),
+      alpha: 0.08 + Math.random() * 0.2
+    });
+  }
+
+  // Chispas radiales cuando la "A" se enciende
+  var sparks = [];
+  function dispararChispas() {
+    if (sparkFired) return;
+    sparkFired = true;
+    for (var k = 0; k < 34; k++) {
+      var ang = Math.random() * Math.PI * 2;
+      var spd = 90 + Math.random() * 340;
+      sparks.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 30,
+        life: 0,
+        maxLife: 0.65 + Math.random() * 0.9,
+        size: 1.2 + Math.random() * 2.4
+      });
+    }
+  }
+
+  function resize() {
+    W = window.innerWidth || document.documentElement.clientWidth || 360;
+    H = window.innerHeight || document.documentElement.clientHeight || 640;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.max(1, Math.floor(W * dpr));
+    canvas.height = Math.max(1, Math.floor(H * dpr));
+    cx = W * 0.5;
+    cy = H * 0.49;
+
+    // Ajuste proporcional para movil vertical, horizontal, tablet y TV
+    baseScale = Math.min((W * 0.72) / TOTAL_W, (H * 0.21) / 100);
+    if (baseScale < 0.25) baseScale = 0.25;
+
+    logoW = Math.max(1, Math.ceil(TOTAL_W * baseScale + logoPadX * 2));
+    logoH = Math.max(1, Math.ceil(100 * baseScale + logoPadY * 2));
+    logoCanvas.width = Math.max(1, Math.ceil(logoW * dpr));
+    logoCanvas.height = Math.max(1, Math.ceil(logoH * dpr));
+  }
+
+  // Sintetizador Web Audio (sub-grave + whoosh + brillo final)
+  function iniciarAudio() {
+    if (!USAR_SONIDO || audioStarted || done || fading) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      audioCtx = new AC();
+      if (audioCtx.state === 'suspended' && audioCtx.resume) {
+        audioCtx.resume();
+      }
+      audioStarted = true;
+      var t0 = audioCtx.currentTime;
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, t0);
+      masterGain.gain.linearRampToValueAtTime(0.32, t0 + 0.15);
+      masterGain.gain.setValueAtTime(0.32, t0 + 4.1);
+      masterGain.gain.exponentialRampToValueAtTime(0.0001, t0 + DUR_TOTAL);
+      masterGain.connect(audioCtx.destination);
+
+      // Sub-bass cinematografico al encenderse la A (t ~ 0.95s)
+      var sub = audioCtx.createOscillator();
+      var subG = audioCtx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(118, t0 + 0.85);
+      sub.frequency.exponentialRampToValueAtTime(38, t0 + 2.35);
+      subG.gain.setValueAtTime(0.0001, t0 + 0.82);
+      subG.gain.linearRampToValueAtTime(0.95, t0 + 1.02);
+      subG.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.8);
+      sub.connect(subG);
+      subG.connect(masterGain);
+      sub.start(t0 + 0.82);
+      sub.stop(t0 + 3.9);
+
+      // Whoosh filtrado al desplegar ALDEN (t ~ 1.45s)
+      var sr = audioCtx.sampleRate || 44100;
+      var bufLen = Math.floor(sr * 2.1);
+      var buf = audioCtx.createBuffer(1, bufLen, sr);
+      var ch = buf.getChannelData(0);
+      for (var n = 0; n < bufLen; n++) {
+        ch[n] = (Math.random() * 2 - 1) * 0.6;
+      }
+      var noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      var flt = audioCtx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.Q.setValueAtTime(1.8, t0 + 1.25);
+      flt.frequency.setValueAtTime(160, t0 + 1.25);
+      flt.frequency.exponentialRampToValueAtTime(1100, t0 + 2.05);
+      flt.frequency.exponentialRampToValueAtTime(220, t0 + 3.15);
+      var nG = audioCtx.createGain();
+      nG.gain.setValueAtTime(0.0001, t0 + 1.2);
+      nG.gain.linearRampToValueAtTime(0.45, t0 + 1.9);
+      nG.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.25);
+      noise.connect(flt);
+      flt.connect(nG);
+      nG.connect(masterGain);
+      noise.start(t0 + 1.2);
+      noise.stop(t0 + 3.3);
+
+      // Acorde grave de quinta (tension limpia)
+      var freqs = [110, 164.81, 220];
+      for (var f = 0; f < freqs.length; f++) {
+        var osc = audioCtx.createOscillator();
+        var oG = audioCtx.createGain();
+        osc.type = f === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freqs[f], t0 + 1.75);
+        osc.frequency.exponentialRampToValueAtTime(freqs[f] * 0.992, t0 + 4.9);
+        oG.gain.setValueAtTime(0.0001, t0 + 1.75);
+        oG.gain.linearRampToValueAtTime(f === 0 ? 0.16 : 0.08, t0 + 2.5);
+        oG.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.95);
+        osc.connect(oG);
+        oG.connect(masterGain);
+        osc.start(t0 + 1.75);
+        osc.stop(t0 + 5.0);
+      }
+    } catch (eA) {}
+  }
+
+  function silenciarAudio() {
+    if (!audioCtx || !masterGain) return;
+    try {
+      var now = audioCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value || 0.0001), now);
+      masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+    } catch (eS) {}
+  }
+
+  function limpiarTimers() {
+    if (rafId) {
+      if (window.cancelAnimationFrame) window.cancelAnimationFrame(rafId);
+      else window.clearTimeout(rafId);
+      rafId = 0;
+    }
+    if (endTimer) { window.clearTimeout(endTimer); endTimer = 0; }
+    if (safetyTimer) { window.clearTimeout(safetyTimer); safetyTimer = 0; }
+  }
+
+  function mostrarAro(ver) {
+    if (!aro) return;
+    if (ver && MOSTRAR_ARO && !fading && !done) {
+      aro.classList.add('visible');
+      var tvBadge = document.getElementById('tv-badge');
+      if (tvBadge) tvBadge.classList.add('visible');
+    } else {
+      aro.classList.remove('visible');
+    }
+  }
+
+  function iniciarFundido() {
+    if (fading || done) return;
+    fading = true;
+    fadeStart = Date.now();
+    mostrarAro(false);
+    silenciarAudio();
+    canvas.style.transitionDuration = FADE_DUR + 's';
+    body.classList.add('saliendo');
+  }
+
+  function fin() {
+    if (done) return;
+    done = true;
+    limpiarTimers();
+    try { window.removeEventListener('resize', resize); } catch (eR) {}
+    try {
+      if (audioCtx && typeof audioCtx.close === 'function') audioCtx.close();
+    } catch (eC) {}
+    try {
+      if (window.App && typeof window.App.introTerminada === 'function') {
+        window.App.introTerminada();
+      }
+    } catch (e1) {}
+    try {
+      if (window.AldenIntro && typeof window.AldenIntro.introTerminada === 'function') {
+        window.AldenIntro.introTerminada();
+      }
+    } catch (e2) {}
+    try {
+      if (window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === 'function') {
+        window.ReactNativeWebView.postMessage('introTerminada');
+      }
+    } catch (e3) {}
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.introTerminada) {
+        window.webkit.messageHandlers.introTerminada.postMessage('');
+      }
+    } catch (e4) {}
+    if (DESPUES) {
+      try { window.location.href = DESPUES; } catch (e5) {}
+    }
+  }
+
+  // Relleno metalico rubi/carmesi en coordenadas locales de glifo (y = 0..100)
+  function crearGradienteLetra(c, brillo) {
+    var g = c.createLinearGradient(0, 0, 0, 100);
+    if (brillo > 0.01) {
+      g.addColorStop(0, 'rgb(255,' + Math.round(lerp(95, 220, brillo)) + ',' + Math.round(lerp(105, 224, brillo)) + ')');
+      g.addColorStop(0.32, 'rgb(245,' + Math.round(lerp(24, 155, brillo)) + ',' + Math.round(lerp(34, 165, brillo)) + ')');
+      g.addColorStop(0.68, '#d40812');
+      g.addColorStop(1, '#7a0208');
+    } else {
+      g.addColorStop(0, '#ff5f68');
+      g.addColorStop(0.26, '#f01622');
+      g.addColorStop(0.68, '#cc0712');
+      g.addColorStop(1, '#780208');
+    }
+    return g;
+  }
+
+  function dibujarFlareHorizontal(x, y, halfWidth, height, alpha) {
+    if (alpha <= 0.005 || halfWidth <= 1) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    var g = ctx.createRadialGradient(x, y, 0, x, y, halfWidth);
+    g.addColorStop(0, 'rgba(255,235,236,' + (alpha * 0.95) + ')');
+    g.addColorStop(0.18, 'rgba(255,70,80,' + (alpha * 0.72) + ')');
+    g.addColorStop(0.55, 'rgba(200,8,18,' + (alpha * 0.25) + ')');
+    g.addColorStop(1, 'rgba(120,0,8,0)');
+    ctx.translate(x, y);
+    ctx.scale(1, Math.max(0.01, height / halfWidth));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, halfWidth, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderFrame(t, dt) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, W, H);
+
+    // 1. Niebla radial carmesi respirando en el fondo
+    var bgIn = easeOutCubic(seg(t, 0.05, 1.4));
+    var bgPulse = Math.sin(seg(t, 0.95, 2.2) * Math.PI) * 0.22;
+    var bgBreath = 0.04 * Math.sin(t * 2.1);
+    var bgAlpha = clamp((0.46 + bgPulse + bgBreath) * bgIn, 0, 0.72);
+    var bgRad = Math.max(W, H) * 0.62;
+    var bgG = ctx.createRadialGradient(cx, cy, bgRad * 0.04, cx, cy, bgRad);
+    bgG.addColorStop(0, 'rgba(210,12,22,' + (bgAlpha * 0.85) + ')');
+    bgG.addColorStop(0.42, 'rgba(110,4,12,' + (bgAlpha * 0.42) + ')');
+    bgG.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bgG;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Listones verticales de luz (cortina cinematografica)
+    var ribEnv = Math.sin(seg(t, 0.45, 2.95) * Math.PI);
+    if (ribEnv > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      var spread = lerp(0.18, 1.05, easeOutCubic(seg(t, 0.8, 2.55)));
+      for (var ri = 0; ri < ribbons.length; ri++) {
+        var rb = ribbons[ri];
+        var rx = cx + rb.pos * W * spread;
+        var rw = rb.w * W * (0.7 + 0.5 * ribEnv);
+        var rh = H * rb.h;
+        var ry = cy - rh * 0.5 + Math.sin(t * rb.speed + ri) * 28;
+        var rg = ctx.createLinearGradient(0, ry, 0, ry + rh);
+        var ra = rb.alpha * ribEnv;
+        rg.addColorStop(0, 'rgba(' + rb.hue + ',0)');
+        rg.addColorStop(0.5, 'rgba(' + rb.hue + ',' + ra + ')');
+        rg.addColorStop(1, 'rgba(' + rb.hue + ',0)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(rx - rw * 0.5, ry, rw, rh);
+      }
+      ctx.restore();
+    }
+
+    // 3. Ignicion inicial (linea de horizonte carmesi)
+    var ignIn = easeOutQuart(seg(t, 0.0, 0.45));
+    var ignOut = 1 - easeOutCubic(seg(t, 0.5, 1.25));
+    if (ignIn * ignOut > 0.01) {
+      dibujarFlareHorizontal(cx, cy, W * 0.48 * ignIn, 22 * ignOut + 2, ignIn * ignOut);
+    }
+
+    // 4. Onda de choque radial cuando la "A" se forja
+    if (t >= 0.98 && t <= 2.15) {
+      var swP = easeOutCubic(seg(t, 0.98, 2.05));
+      var swA = (1 - swP) * 0.65;
+      var swR = lerp(baseScale * 18, Math.max(W, H) * 0.48, swP);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(255,60,72,' + swA + ')';
+      ctx.lineWidth = Math.max(1, 5 * (1 - swP));
+      ctx.beginPath();
+      ctx.arc(cx, cy, swR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Particulas ambientales flotantes
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (var di = 0; di < dust.length; di++) {
+      var pt = dust[di];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      if (pt.y < -0.05) { pt.y = 1.05; pt.x = Math.random(); }
+      if (pt.x < -0.05) pt.x = 1.05;
+      if (pt.x > 1.05) pt.x = -0.05;
+      var twinkle = 0.6 + 0.4 * Math.sin(t * 2.6 + pt.ph);
+      var pa = pt.a * twinkle * bgIn;
+      ctx.fillStyle = 'rgba(255,75,85,' + pa + ')';
+      ctx.beginPath();
+      ctx.arc(pt.x * W, pt.y * H, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 6. Emblema hero "A" -> se transforma en la "A" de ALDEN
+    var morph = easeInOutCubic(seg(t, 1.65, 2.50));
+    var wordMerged = t >= 2.50;
+    var pushScale = lerp(1.0, 1.036, easeInOutCubic(seg(t, 2.45, DUR_TOTAL)));
+
+    if (!wordMerged) {
+      // Fase A: trazado y forja de la "A" central + desplazamiento a su posicion final
+      var heroScale = baseScale * 1.92;
+      var currScale = lerp(heroScale, baseScale, morph);
+      var currX = lerp(cx, cx + A_CENTER_REL * baseScale, morph);
+      var drawProg = easeOutCubic(seg(t, 0.25, 1.05));
+      var fillProg = easeOutCubic(seg(t, 0.85, 1.32));
+      var flashP = 1 - easeOutCubic(seg(t, 0.98, 1.55));
+      if (t >= 0.98) dispararChispas();
+
+      // Halo suave detras de la A
+      var aGlow = (fillProg * 0.55 + flashP * 0.35);
+      if (aGlow > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var agR = currScale * 115;
+        var ag = ctx.createRadialGradient(currX, cy, 0, currX, cy, agR);
+        ag.addColorStop(0, 'rgba(255,55,68,' + (aGlow * 0.65) + ')');
+        ag.addColorStop(0.5, 'rgba(210,10,20,' + (aGlow * 0.28) + ')');
+        ag.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(currX, cy, agR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Letras L, D, E, N entrando mientras la A encaja en su lugar
+      if (t >= 1.85) {
+        ctx.save();
+        for (var gi = 1; gi < GLYPHS.length; gi++) {
+          var gl = GLYPHS[gi];
+          var lp = easeOutQuart(seg(t, gl.t0, gl.t0 + 0.55));
+          if (lp <= 0.005) continue;
+          var slideX = lerp(24, 0, lp) * baseScale;
+          var lsc = lerp(1.07, 1.0, lp);
+          var gx = cx + (gl.x - HALF_W) * baseScale + slideX;
+          ctx.save();
+          ctx.globalAlpha = lp;
+          ctx.translate(gx + (gl.w * baseScale) * 0.5, cy);
+          ctx.scale(baseScale * lsc, baseScale * lsc);
+          ctx.translate(-gl.w * 0.5, -50);
+          ctx.beginPath();
+          gl.draw(ctx);
+          ctx.fillStyle = crearGradienteLetra(ctx, 1 - lp);
+          ctx.fill('evenodd');
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(255,150,158,' + (0.32 * lp) + ')';
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Dibujo de la "A" hero
+      ctx.save();
+      ctx.translate(currX, cy);
+      ctx.scale(currScale, currScale);
+      ctx.translate(-42, -50);
+
+      // Relleno solido rubi
+      if (fillProg > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = fillProg;
+        ctx.beginPath();
+        pathA(ctx);
+        ctx.fillStyle = crearGradienteLetra(ctx, flashP * 0.85);
+        ctx.fill('evenodd');
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(255,165,172,' + (0.35 + flashP * 0.45) + ')';
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Wireframe luminoso de trazado inicial
+      var wireAlpha = drawProg > 0 ? clamp(1 - seg(t, 1.35, 1.75), 0, 1) : 0;
+      if (wireAlpha > 0.01) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.setLineDash([360 * drawProg, 420]);
+        ctx.beginPath();
+        pathAOuter(ctx);
+        ctx.strokeStyle = 'rgba(255,40,54,' + (wireAlpha * 0.7) + ')';
+        ctx.lineWidth = 7.5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,220,224,' + (wireAlpha * 0.95) + ')';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        var innerP = easeOutCubic(seg(t, 0.55, 1.1));
+        if (innerP > 0.01) {
+          ctx.setLineDash([120 * innerP, 200]);
+          ctx.beginPath();
+          pathAInner(ctx);
+          ctx.strokeStyle = 'rgba(255,55,68,' + (wireAlpha * 0.65) + ')';
+          ctx.lineWidth = 6.0;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,230,232,' + (wireAlpha * 0.9) + ')';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.restore();
+    } else {
+      // Fase B: palabra completa ALDEN en canvas auxiliar + barrido especular limpio
+      lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.clearRect(0, 0, logoW, logoH);
+
+      for (var j = 0; j < GLYPHS.length; j++) {
+        var gItem = GLYPHS[j];
+        var glp = easeOutQuart(seg(t, gItem.t0, gItem.t0 + 0.55));
+        if (glp <= 0.005) continue;
+        var gSlide = lerp(24, 0, glp) * baseScale;
+        var gScale = lerp(1.07, 1.0, glp);
+        var ox = logoPadX + (gItem.x * baseScale) + gSlide;
+        var oy = logoPadY + 50 * baseScale;
+
+        lctx.save();
+        lctx.globalAlpha = glp;
+        lctx.translate(ox + (gItem.w * baseScale) * 0.5, oy);
+        lctx.scale(baseScale * gScale, baseScale * gScale);
+        lctx.translate(-gItem.w * 0.5, -50);
+        lctx.beginPath();
+        gItem.draw(lctx);
+        lctx.fillStyle = crearGradienteLetra(lctx, 1 - glp);
+        lctx.fill('evenodd');
+        lctx.lineWidth = 1.4;
+        lctx.strokeStyle = 'rgba(255,155,164,' + (0.34 * glp) + ')';
+        lctx.stroke();
+        lctx.restore();
+      }
+
+      // Barrido de luz especular diagonal estrictamente dentro de las letras
+      var sheen1 = seg(t, 2.75, 3.65);
+      var sheen2 = seg(t, 3.85, 4.55);
+      lctx.save();
+      lctx.globalCompositeOperation = 'source-atop';
+      if (sheen1 > 0 && sheen1 < 1) {
+        var sx1 = lerp(-logoW * 0.25, logoW * 1.25, easeInOutCubic(sheen1));
+        var sg1 = lctx.createLinearGradient(sx1 - 65, 0, sx1 + 65, logoH * 0.7);
+        sg1.addColorStop(0, 'rgba(255,255,255,0)');
+        sg1.addColorStop(0.42, 'rgba(255,215,218,0.45)');
+        sg1.addColorStop(0.5, 'rgba(255,255,255,0.88)');
+        sg1.addColorStop(0.58, 'rgba(255,190,198,0.35)');
+        sg1.addColorStop(1, 'rgba(255,255,255,0)');
+        lctx.fillStyle = sg1;
+        lctx.fillRect(0, 0, logoW, logoH);
+      }
+      if (sheen2 > 0 && sheen2 < 1) {
+        var sx2 = lerp(-logoW * 0.2, logoW * 1.2, easeInOutCubic(sheen2));
+        var sg2 = lctx.createLinearGradient(sx2 - 42, 0, sx2 + 42, logoH * 0.7);
+        sg2.addColorStop(0, 'rgba(255,255,255,0)');
+        sg2.addColorStop(0.5, 'rgba(255,235,238,0.42)');
+        sg2.addColorStop(1, 'rgba(255,255,255,0)');
+        lctx.fillStyle = sg2;
+        lctx.fillRect(0, 0, logoW, logoH);
+      }
+      lctx.restore();
+
+      // Halo rojo suave detras de todo el logotipo
+      dibujarFlareHorizontal(cx, cy + baseScale * 4, TOTAL_W * baseScale * 0.62, baseScale * 76, 0.34);
+
+      // Composicion del logotipo con micro-acercamiento cinematografico
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(pushScale, pushScale);
+      ctx.drawImage(logoCanvas, -logoW * 0.5, -logoH * 0.5, logoW, logoH);
+      ctx.restore();
+    }
+
+    // 7. Destello anamorfico al terminar de encajar ALDEN
+    var lockFlare = Math.sin(seg(t, 2.25, 3.15) * Math.PI);
+    if (lockFlare > 0.01) {
+      dibujarFlareHorizontal(
+        cx,
+        cy + 4 * baseScale,
+        TOTAL_W * baseScale * 0.78,
+        18 * baseScale * 0.08 + 6,
+        lockFlare * 0.62
+      );
+    }
+
+    // 8. Chispas fisicas tras la ignicion de la A
+    if (sparks.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var s = sparks.length - 1; s >= 0; s--) {
+        var sp = sparks[s];
+        sp.life += dt;
+        if (sp.life >= sp.maxLife) {
+          sparks.splice(s, 1);
+          continue;
+        }
+        sp.vx *= Math.pow(0.28, dt);
+        sp.vy = sp.vy * Math.pow(0.35, dt) + 85 * dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        var sa = (1 - sp.life / sp.maxLife) * 0.9;
+        ctx.strokeStyle = 'rgba(255,155,140,' + sa + ')';
+        ctx.lineWidth = sp.size * (1 - sp.life / sp.maxLife * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - sp.vx * 0.032, sp.y - sp.vy * 0.032);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 9. Grano de pelicula super sutil
+    if (grainPattern) {
+      ctx.save();
+      ctx.fillStyle = grainPattern;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  var lastNow = 0;
+  function tick() {
+    if (done) return;
+    var now = Date.now();
+    var elapsed = (now - startTime) / 1000;
+    var dt = lastNow ? Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000)) : 0.016;
+    lastNow = now;
+
+    if (!fading && MOSTRAR_ARO && elapsed >= ARO_DESDE) {
+      mostrarAro(true);
+    }
+
+    renderFrame(elapsed, dt);
+
+    if (!fading && elapsed >= DUR_TOTAL - FADE_DUR) {
+      iniciarFundido();
+    }
+    if (elapsed >= DUR_TOTAL) {
+      fin();
+      return;
+    }
+
+    if (window.requestAnimationFrame) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      rafId = window.setTimeout(tick, 16);
+    }
+  }
+
+  // Si la WebView requeria un toque para habilitar audio, lo desbloquea sin cortar la intro
+  document.addEventListener('click', function () {
+    if (done || fading) return;
+    if (!audioStarted) {
+      iniciarAudio();
+    } else if (audioCtx && audioCtx.state === 'suspended' && audioCtx.resume) {
+      try { audioCtx.resume(); } catch (eRes) {}
+    }
+  });
+
+  // Permite que la app nativa salte la intro en cualquier momento
+  window.saltarIntro = function () {
+    if (done) return;
+    iniciarFundido();
+    if (endTimer) window.clearTimeout(endTimer);
+    endTimer = window.setTimeout(fin, 250);
+  };
+
+  window.addEventListener('resize', resize);
+  resize();
+  crearGrano();
+  startTime = Date.now();
+  lastNow = startTime;
+  iniciarAudio();
+  tick();
+
+  // Respaldo por si el WebView pausa rAF en segundo plano
+  safetyTimer = window.setTimeout(fin, Math.round((DUR_TOTAL + 1.5) * 1000));
+})();
+</script>
+</body>
+</html>

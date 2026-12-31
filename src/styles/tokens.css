@@ -1,0 +1,92 @@
+:root {
+  /* Paleta cinematográfica de Alden: negro puro + ámbar dorado + blanco nítido */
+  --bg-canvas: #000000;
+  --bg-surface: #111111;
+  --bg-elevated: #1a1a1a;
+  --bg-glass: rgba(0, 0, 0, 0.84);
+  --bg-chip: rgba(255, 255, 255, 0.08);
+  --bg-chip-hover: rgba(255, 255, 255, 0.16);
+
+  --ink-primary: #ffffff;
+  --ink-secondary: #b8b8b8;
+  --ink-muted: #808080;
+
+  /* Cambia --accent a #e50914 si prefieres acentos rojos en toda la app */
+  --accent: #e2a24a;
+  --accent-bright: #f0b96a;
+  --accent-deep: #be7b24;
+  --accent-soft: rgba(226, 162, 74, 0.16);
+  --accent-ring: rgba(226, 162, 74, 0.42);
+  --accent-ink: #120f0b;
+
+  /* Controles del hero y badge TOP 10 (cambia a var(--accent) si lo quieres dorado) */
+  --hero-play-bg: #ffffff;
+  --hero-play-ink: #000000;
+  --top-badge-bg: #e50914;
+
+  --danger: #e50914;
+  --success: #5ea373;
+
+  --line-subtle: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.2);
+
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 18px 40px -20px rgba(0, 0, 0, 0.9);
+  --shadow-modal: 0 32px 80px -24px rgba(0, 0, 0, 0.96);
+
+  --nav-height: 62px;
+  --container-max: 1440px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}

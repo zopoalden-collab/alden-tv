@@ -1,0 +1,32 @@
+# Ejemplo de Nginx como proxy inverso delante de Alden (http://127.0.0.1:8000)
+# Guarda en /etc/nginx/sites-available/alden y activa HTTPS con Certbot:
+#   sudo certbot --nginx -d tu-dominio.com
+
+server {
+    listen 80;
+    server_name tu-dominio.com;
+
+    client_max_body_size 10m;
+
+    # Proxy de video HLS/MP4 sin buffering para evitar cortes y alto uso de disco
+    location /api/hls {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}

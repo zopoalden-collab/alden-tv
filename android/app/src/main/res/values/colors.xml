@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="alden_bg">#0d0c0b</color>
+    <color name="alden_surface">#171411</color>
+    <color name="alden_accent">#e2a24a</color>
+    <color name="alden_accent_bright">#f0b96a</color>
+    <color name="alden_ink">#f6f1e8</color>
+    <color name="alden_muted">#c1b8a8</color>
+</resources>
