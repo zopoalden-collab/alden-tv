@@ -13,7 +13,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
-import { isTvMode } from '../lib/tvNav.js';
+import { focusElement, isTvMode, pushBackHandler } from '../lib/tvNav.js';
 import PosterCard from './PosterCard.jsx';
 
 const PROGRESS_NEXT_THRESHOLD = 0.92;
@@ -174,22 +174,8 @@ export default function DetailModal({
 
   useEffect(() => {
     const prevFocus = document.activeElement;
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        if (document.querySelector('.nf-player')) {
-          return;
-        }
-        if (playingTrailer) {
-          setPlayingTrailer(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('keydown', onKey);
-      if (prevFocus && typeof prevFocus.focus === 'function') {
+      if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') {
         try {
           prevFocus.focus({ preventScroll: true });
         } catch {
@@ -197,6 +183,24 @@ export default function DetailModal({
         }
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const unregister = pushBackHandler(() => {
+      if (document.querySelector('.nf-player')) {
+        return false;
+      }
+      if (playingTrailer) {
+        setPlayingTrailer(false);
+        setTimeout(() => {
+          if (playBtnRef.current) focusElement(playBtnRef.current, { scroll: false });
+        }, 40);
+        return true;
+      }
+      onClose();
+      return true;
+    });
+    return unregister;
   }, [onClose, playingTrailer]);
 
   useEffect(() => {
