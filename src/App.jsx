@@ -1,10 +1,19 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Info, Play, Radio } from 'lucide-react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from './lib/api.js';
-import { focusMainContent } from './lib/tvNav.js';
+import {
+  dispatchBackHandler,
+  focusElement,
+  focusMainContent,
+  setNavActiveTab,
+} from './lib/tvNav.js';
 import TvSidebar from './components/TvSidebar.jsx';
 import TvTopBar from './components/TvTopBar.jsx';
 import TvSearchView from './components/TvSearchView.jsx';
+import TvFocusBanner from './components/TvFocusBanner.jsx';
+import HeroSpotlight from './components/HeroSpotlight.jsx';
+import HomeSkeleton from './components/HomeSkeleton.jsx';
+import QuickMenuModal from './components/QuickMenuModal.jsx';
 import ClipsView from './components/ClipsView.jsx';
 import PosterCard from './components/PosterCard.jsx';
 import DetailModal from './components/DetailModal.jsx';
@@ -47,6 +56,8 @@ const DEFAULT_PREFERENCES = {
   subtitles_enabled: false,
   quality: 'auto',
   theme: 'obsidian',
+  fast_mode: false,
+  dpad_sound: false,
 };
 
 const DEFAULT_PROFILE = {
@@ -150,8 +161,31 @@ function readDefaultLang() {
   }
 }
 
-function CatalogRow({ row, onOpen, onOpenLink }) {
+function formatRemainingSubtitle(item, pct, isFinished) {
+  const hasSeason =
+    item.media === 'tv' && item.season !== undefined && item.season !== null;
+  const sn = Number(item.season ?? 0);
+  const ep = Number(item.episode || 1);
+  const epLabel = hasSeason ? (sn === 0 ? `ESP E${ep}` : `T${sn} E${ep}`) : '';
+  if (isFinished) {
+    return epLabel ? `${epLabel} · Visto` : 'Visto';
+  }
+  const remSec = Math.max(0, Number(item.duration || 0) - Number(item.position || 0));
+  const remMin = Math.ceil(remSec / 60);
+  if (remMin > 0 && Number(item.duration || 0) > 60) {
+    return epLabel ? `Quedan ${remMin} min · ${epLabel}` : `Quedan ${remMin} min`;
+  }
+  return epLabel ? `${epLabel} · ${pct}% visto` : `${pct}% visto`;
+}
+
+const CatalogRow = memo(function CatalogRow({
+  row,
+  onOpen,
+  onOpenLink,
+  emitHeroPreview = false,
+}) {
   const scrollerRef = useRef(null);
+  const scrollRafRef = useRef(0);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
 
@@ -162,17 +196,31 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
   const updateArrows = useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
-    setCanPrev(el.scrollLeft > 8);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+    const nextPrev = el.scrollLeft > 8;
+    const nextNext = el.scrollLeft + el.clientWidth < el.scrollWidth - 8;
+    setCanPrev((p) => (p === nextPrev ? p : nextPrev));
+    setCanNext((n) => (n === nextNext ? n : nextNext));
   }, []);
+
+  const onScroll = useCallback(() => {
+    if (scrollRafRef.current) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0;
+      updateArrows();
+    });
+  }, [updateArrows]);
 
   useEffect(() => {
     const el = scrollerRef.current;
-    if (!el) return;
+    if (!el) return undefined;
     const raf = requestAnimationFrame(updateArrows);
     window.addEventListener('resize', updateArrows);
     return () => {
       cancelAnimationFrame(raf);
+      if (scrollRafRef.current) {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = 0;
+      }
       window.removeEventListener('resize', updateArrows);
     };
   }, [items.length, updateArrows]);
@@ -182,7 +230,7 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
     if (!el) return;
     el.scrollBy({
       left: dir * Math.round(el.clientWidth * 0.78),
-      behavior: 'smooth',
+      behavior: 'auto',
     });
   };
 
@@ -209,7 +257,7 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
         <div
           ref={scrollerRef}
           className={`row-scroll ${isTop10 ? 'is-top10' : 'is-standard'}`}
-          onScroll={updateArrows}
+          onScroll={onScroll}
         >
           {items.map((item, idx) => (
             <PosterCard
@@ -220,6 +268,9 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
               rank={isTop10 ? idx + 1 : 0}
               showTitle={showTitles}
               showBrandMark={!isTop10}
+              rowId={String(row.id)}
+              colIdx={idx}
+              emitHeroPreview={emitHeroPreview}
               onOpen={onOpen}
             />
           ))}
@@ -231,6 +282,7 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
             className="row-chevron is-prev"
             onClick={() => scrollByPage(-1)}
             aria-label={`Anterior en ${row.title}`}
+            tabIndex={-1}
           >
             <ChevronLeft size={22} strokeWidth={2.4} />
           </button>
@@ -242,6 +294,7 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
             className="row-chevron is-next"
             onClick={() => scrollByPage(1)}
             aria-label={`Ver más en ${row.title}`}
+            tabIndex={-1}
           >
             <ChevronRight size={22} strokeWidth={2.4} />
           </button>
@@ -249,7 +302,7 @@ function CatalogRow({ row, onOpen, onOpenLink }) {
       </div>
     </section>
   );
-}
+});
 
 export default function App() {
   const searchInputRef = useRef(null);
@@ -271,8 +324,6 @@ export default function App() {
   );
 
   const [homeData, setHomeData] = useState(null);
-  const [spotlightIdx, setSpotlightIdx] = useState(0);
-  const [failedLogos, setFailedLogos] = useState({});
   const [loadingHome, setLoadingHome] = useState(true);
 
   const [newPopularData, setNewPopularData] = useState({
@@ -300,8 +351,8 @@ export default function App() {
   const [library, setLibrary] = useState({ watchlist: [], likes: [], history: [] });
   const [detailTarget, setDetailTarget] = useState(initialRoute.detailTarget);
   const [playerSession, setPlayerSession] = useState(null);
+  const [quickMenuState, setQuickMenuState] = useState(null);
   const liveChannelsRef = useRef([]);
-  const [focusedHint, setFocusedHint] = useState(null);
 
   const refreshLibrary = useCallback(() => {
     const reqId = ++libraryReqIdRef.current;
@@ -396,10 +447,16 @@ export default function App() {
     try {
       const nextTheme = VALID_THEMES.has(preferences.theme) ? preferences.theme : 'obsidian';
       document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.dataset.fastMode = preferences.fast_mode ? 'on' : 'off';
+      document.documentElement.dataset.tvSound = preferences.dpad_sound ? 'on' : 'off';
     } catch {
       /* noop */
     }
-  }, [preferences.theme]);
+  }, [preferences.theme, preferences.fast_mode, preferences.dpad_sound]);
+
+  useEffect(() => {
+    setNavActiveTab(tab);
+  }, [tab]);
 
   useEffect(() => {
     try {
@@ -475,26 +532,17 @@ export default function App() {
   useEffect(() => {
     if (tab === 'search') {
       const timer = setTimeout(() => {
-        searchInputRef.current?.focus({ preventScroll: true });
+        const keyA = document.querySelector('.tv-kb-key[data-key="A"]');
+        if (keyA) {
+          focusElement(keyA, { scroll: false });
+        }
       }, 60);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [tab]);
 
-  const spotlights = homeData?.spotlight || [];
-  useEffect(() => {
-    if (spotlights.length > 0 && spotlightIdx >= spotlights.length) {
-      setSpotlightIdx(0);
-    }
-  }, [spotlights.length, spotlightIdx]);
-
-  useEffect(() => {
-    if (spotlights.length <= 1 || tab !== 'home') return;
-    const id = setInterval(() => {
-      setSpotlightIdx((i) => (i + 1) % spotlights.length);
-    }, 9000);
-    return () => clearInterval(id);
-  }, [spotlights.length, tab]);
+  const spotlights = useMemo(() => homeData?.spotlight || [], [homeData?.spotlight]);
 
   useEffect(() => {
     const q = searchQuery.trim();
@@ -800,14 +848,16 @@ export default function App() {
     [refreshLibrary]
   );
 
-  const handleNavigate = (nextTab) => {
+  const handleNavigate = useCallback((nextTab) => {
     if (nextTab === 'search' && tab === 'search') {
-      searchInputRef.current?.focus();
+      const keyA = document.querySelector('.tv-kb-key[data-key="A"]');
+      if (keyA) focusElement(keyA, { scroll: false });
       return;
     }
     if (nextTab !== 'search') {
       setSearchQuery('');
     }
+    setNavActiveTab(nextTab);
     setTab(nextTab);
     setSelectedGenre('');
     setSelectedYear('');
@@ -815,11 +865,14 @@ export default function App() {
     setPage(1);
     setNewPopularPage(1);
     window.scrollTo(0, 0);
-  };
+    // Mover foco al contenido principal para que el riel lateral se contraiga suavemente
+    setTimeout(() => focusMainContent({ preferRemembered: false }), 90);
+  }, [tab]);
 
-  const handleOpenRowLink = (link) => {
+  const handleOpenRowLink = useCallback((link) => {
     if (!link?.tab) return;
     setSearchQuery('');
+    setNavActiveTab(link.tab);
     setTab(link.tab);
     if (link.asiaTab) setAsiaTab(link.asiaTab);
     setSelectedGenre(link.genre || '');
@@ -828,7 +881,36 @@ export default function App() {
     setPage(1);
     setNewPopularPage(1);
     window.scrollTo(0, 0);
-  };
+    setTimeout(() => focusMainContent({ preferRemembered: false }), 90);
+  }, []);
+
+  const handleOpenDetail = useCallback((t) => {
+    setDetailTarget(t);
+  }, []);
+
+  const handleHeroPlay = useCallback(
+    (heroItem) => {
+      openDirectPlayback(heroItem, {
+        season: 1,
+        episode: 1,
+        lang: defaultLang,
+        startAt: 0,
+      });
+    },
+    [defaultLang, openDirectPlayback]
+  );
+
+  const handleOpenLive = useCallback(() => {
+    handleNavigate('live');
+  }, [handleNavigate]);
+
+  const handleOpenQuickMenu = useCallback((item, triggerEl) => {
+    setQuickMenuState({ item, returnFocusEl: triggerEl || null });
+  }, []);
+
+  const handleCloseQuickMenu = useCallback(() => {
+    setQuickMenuState(null);
+  }, []);
 
   const handleClearHistory = useCallback(() => {
     setLibrary((prev) => ({ ...prev, history: [] }));
@@ -844,45 +926,58 @@ export default function App() {
     }
   }, []);
 
-  const handlePlayChannel = useCallback((ch, list) => {
-    if (Array.isArray(list) && list.length > 0) {
-      liveChannelsRef.current = list;
-    }
-    playReqIdRef.current += 1;
-    setPlayerSession({
+  const buildLiveSession = useCallback((ch, list) => {
+    const safeList = Array.isArray(list) ? list : liveChannelsRef.current || [];
+    const idx = safeList.findIndex(
+      (c) => String(c.source) === String(ch.source) && String(c.id) === String(ch.id)
+    );
+    const num = idx >= 0 ? idx + 1 : 1;
+    const chLabel = `CH ${String(num).padStart(2, '0')}`;
+    return {
       mode: 'live',
       tvSource: ch.source,
       tvId: ch.id,
+      channelNumber: num,
+      channelLabel: chLabel,
+      channelLogo: ch.logo || '',
+      channelGroup: ch.group || 'En vivo',
+      channels: safeList,
       title: ch.name,
-      episode_title: `${ch.group} · En vivo`,
+      episode_title: `${chLabel} · ${ch.group || 'TV'} · En vivo`,
       lang: 'es-MX',
-    });
+    };
   }, []);
+
+  const handlePlayChannel = useCallback(
+    (ch, list) => {
+      if (Array.isArray(list) && list.length > 0) {
+        liveChannelsRef.current = list;
+      }
+      playReqIdRef.current += 1;
+      setPlayerSession(buildLiveSession(ch, list));
+    },
+    [buildLiveSession]
+  );
 
   const handleChannelStep = useCallback(
     (delta) => {
       if (!playerSession || playerSession.mode !== 'live') return false;
-      const list = liveChannelsRef.current || [];
+      const list = liveChannelsRef.current || playerSession.channels || [];
       if (list.length < 2) return false;
       const curIdx = list.findIndex(
-        (c) => String(c.source) === String(playerSession.tvSource) && String(c.id) === String(playerSession.tvId)
+        (c) =>
+          String(c.source) === String(playerSession.tvSource) &&
+          String(c.id) === String(playerSession.tvId)
       );
       const baseIdx = curIdx >= 0 ? curIdx : 0;
       const nextIdx = (baseIdx + delta + list.length) % list.length;
       const next = list[nextIdx];
       if (!next) return false;
       playReqIdRef.current += 1;
-      setPlayerSession({
-        mode: 'live',
-        tvSource: next.source,
-        tvId: next.id,
-        title: next.name,
-        episode_title: `CH ${String(nextIdx + 1).padStart(2, '0')} · ${next.group} · En vivo`,
-        lang: 'es-MX',
-      });
+      setPlayerSession(buildLiveSession(next, list));
       return true;
     },
-    [playerSession]
+    [buildLiveSession, playerSession]
   );
 
   useEffect(() => {
@@ -904,32 +999,12 @@ export default function App() {
     [defaultLang, openDirectPlayback]
   );
 
-  const hero = spotlights[spotlightIdx] || homeData?.hero;
-  const heroLogo = hero?.logo_path && !failedLogos[hero.logo_path] ? hero.logo_path : '';
-  const heroMobileBg = hero?.hero_poster_path || hero?.poster_path || hero?.backdrop_path || '';
-  const heroDesktopBg = hero?.backdrop_path || hero?.hero_poster_path || hero?.poster_path || '';
-
-  useEffect(() => {
-    const onFocusIn = (e) => {
-      const card = e.target?.closest?.('.poster-card');
-      if (!card) {
-        setFocusedHint(null);
-        return;
-      }
-      const label =
-        card.getAttribute('aria-label') ||
-        card.querySelector('.poster-name, .poster-title-center')?.textContent ||
-        '';
-      if (label) {
-        setFocusedHint({ title: label.trim() });
-      }
-    };
-    window.addEventListener('focusin', onFocusIn);
-    return () => window.removeEventListener('focusin', onFocusIn);
-  }, []);
-
   useEffect(() => {
     window.__aldenHandleBack = () => {
+      // Primero delegar al stack LIFO (submenús de reproductor, tráiler, quick menu, bloqueo, etc.)
+      if (dispatchBackHandler()) {
+        return true;
+      }
       if (playerSession) {
         playReqIdRef.current += 1;
         setPlayerSession(null);
@@ -945,6 +1020,7 @@ export default function App() {
         return true;
       }
       if (tab !== 'home') {
+        setNavActiveTab('home');
         setTab('home');
         setSearchQuery('');
         setSelectedGenre('');
@@ -953,7 +1029,7 @@ export default function App() {
         setPage(1);
         setNewPopularPage(1);
         window.scrollTo(0, 0);
-        setTimeout(() => focusMainContent(), 80);
+        setTimeout(() => focusMainContent({ preferRemembered: true }), 90);
         return true;
       }
       return false;
@@ -987,139 +1063,50 @@ export default function App() {
           />
         ) : tab === 'home' ? (
           loadingHome ? (
-            <div style={{ padding: 180, display: 'flex', justifyContent: 'center' }}>
-              <div className="spinner" />
-            </div>
+            <HomeSkeleton />
           ) : (
             <>
-              {hero && (
-                <section className="hero">
-                  <div
-                    className="hero-backdrop"
-                    style={{
-                      '--hero-bg-desktop': heroDesktopBg ? `url(${heroDesktopBg})` : 'none',
-                      '--hero-bg-mobile': heroMobileBg ? `url(${heroMobileBg})` : 'none',
-                    }}
-                  />
-                  <div className="hero-scrim" />
-                  <div className="hero-content">
-                    <div className="hero-kicker">
-                      <img src="/alden-mark.png" alt="" className="hero-kicker-mark" />
-                      <span>ALDEN</span>
-                      <span className="hero-kicker-tv-pill">TV</span>
-                      <span>· {hero.media === 'tv' ? 'Serie' : 'Película'}</span>
-                    </div>
-
-                    {heroLogo ? (
-                      <img
-                        className="hero-logo"
-                        src={heroLogo}
-                        alt={hero.title}
-                        onError={() =>
-                          setFailedLogos((prev) => ({ ...prev, [heroLogo]: true }))
-                        }
-                      />
-                    ) : (
-                      <h1 className="hero-title">{hero.title}</h1>
-                    )}
-
-                    {hero.genres?.length > 0 ? (
-                      <div className="hero-genres">{hero.genres.join(' • ')}</div>
-                    ) : (
-                      <div className="hero-meta">
-                        {hero.year && <span>{hero.year}</span>}
-                        {hero.vote_average > 0 && <span>★ {hero.vote_average.toFixed(1)}</span>}
-                      </div>
-                    )}
-
-                    {hero.overview && <p className="hero-overview">{hero.overview}</p>}
-
-                    <div className="hero-buttons">
-                      <button
-                        type="button"
-                        className="btn btn-hero-play"
-                        onClick={() =>
-                          openDirectPlayback(hero, {
-                            season: 1,
-                            episode: 1,
-                            lang: defaultLang,
-                            startAt: 0,
-                          })
-                        }
-                      >
-                        <Play size={19} fill="currentColor" />
-                        Reproducir
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-hero-secondary"
-                        onClick={() => setDetailTarget(hero)}
-                      >
-                        <Info size={19} />
-                        Detalles
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-hero-secondary"
-                        onClick={() => handleNavigate('live')}
-                      >
-                        <Radio size={18} />
-                        TV en vivo
-                      </button>
-                    </div>
-                  </div>
-                  {spotlights.length > 1 && (
-                    <div className="hero-dots">
-                      {spotlights.map((s, idx) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`hero-dot ${idx === spotlightIdx ? 'active' : ''}`}
-                          onClick={() => setSpotlightIdx(idx)}
-                          aria-label={`Destacado ${idx + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
+              <HeroSpotlight
+                spotlights={spotlights}
+                fallbackHero={homeData?.hero || null}
+                active={tab === 'home'}
+                paused={Boolean(detailTarget || playerSession || quickMenuState)}
+                onPlay={handleHeroPlay}
+                onOpenDetail={handleOpenDetail}
+                onOpenLive={handleOpenLive}
+              />
 
               <div className="rows-wrap">
                 {library.history?.length > 0 && (
-                  <section className="catalog-row">
+                  <section className="catalog-row is-continue-row">
                     <div className="row-head">
                       <h2 className="row-title">Continuar viendo</h2>
                     </div>
-                    <div className="row-scroll is-standard">
-                      {library.history.slice(0, 12).map((item) => {
+                    <div className="row-scroll is-continue">
+                      {library.history.slice(0, 12).map((item, idx) => {
                         const pct =
                           item.duration > 0 ? Math.round((item.position / item.duration) * 100) : 0;
                         const isFinished = pct >= 92;
-                        const hasSeason =
-                          item.media === 'tv' &&
-                          item.season !== undefined &&
-                          item.season !== null;
-                        const sn = Number(item.season ?? 0);
-                        const ep = Number(item.episode || 1);
-                        const subtitle = hasSeason
-                          ? `${sn === 0 ? `ESP E${ep}` : `T${sn} E${ep}`}${isFinished ? ' · Visto' : ''}`
-                          : `${pct}% visto`;
+                        const subtitle = formatRemainingSubtitle(item, pct, isFinished);
 
                         return (
                           <PosterCard
                             key={`hist-${item.media}-${item.tmdb_id ?? item.id}-${item.season ?? 0}-${item.episode ?? 0}`}
                             item={item}
                             compact
+                            landscape
                             progressPct={pct}
                             subtitle={subtitle}
+                            rowId="continue"
+                            colIdx={idx}
+                            emitHeroPreview
                             actionLabel={
                               isFinished && item.media === 'tv'
                                 ? `Abrir ${item.title}`
                                 : `Reanudar ${item.title}`
                             }
                             onOpen={handleResumeHistory}
-                            onInfo={(t) => setDetailTarget(t)}
-                            onRemove={handleRemoveHistoryItem}
+                            onQuickMenu={handleOpenQuickMenu}
                           />
                         );
                       })}
@@ -1132,7 +1119,8 @@ export default function App() {
                     <CatalogRow
                       key={row.id}
                       row={row}
-                      onOpen={(t) => setDetailTarget(t)}
+                      emitHeroPreview
+                      onOpen={handleOpenDetail}
                       onOpenLink={handleOpenRowLink}
                     />
                   ))
@@ -1165,7 +1153,7 @@ export default function App() {
                   <CatalogRow
                     key={row.id}
                     row={row}
-                    onOpen={(t) => setDetailTarget(t)}
+                    onOpen={handleOpenDetail}
                     onOpenLink={handleOpenRowLink}
                   />
                 ))}
@@ -1178,7 +1166,7 @@ export default function App() {
                   <PosterCard
                     key={`np-${item.media}-${item.id}`}
                     item={item}
-                    onOpen={(t) => setDetailTarget(t)}
+                    onOpen={handleOpenDetail}
                   />
                 ))}
               </div>
@@ -1342,7 +1330,7 @@ export default function App() {
                     <PosterCard
                       key={`${item.media}-${item.id}`}
                       item={item}
-                      onOpen={(t) => setDetailTarget(t)}
+                      onOpen={handleOpenDetail}
                     />
                   ))}
                 </div>
@@ -1413,11 +1401,17 @@ export default function App() {
         </span>
       </footer>
 
-      {focusedHint?.title && !detailTarget && !playerSession && (
-        <div className="tv-focus-banner" aria-hidden="true">
-          <span className="tv-focus-banner-title">{focusedHint.title}</span>
-          <span className="tv-focus-banner-meta">OK</span>
-        </div>
+      <TvFocusBanner blocked={Boolean(detailTarget || playerSession || quickMenuState)} />
+
+      {quickMenuState?.item && (
+        <QuickMenuModal
+          item={quickMenuState.item}
+          returnFocusEl={quickMenuState.returnFocusEl}
+          onClose={handleCloseQuickMenu}
+          onPlay={handleResumeHistory}
+          onInfo={handleOpenDetail}
+          onRemove={handleRemoveHistoryItem}
+        />
       )}
 
       {detailTarget && (
