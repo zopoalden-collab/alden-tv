@@ -2244,12 +2244,14 @@
     linear-gradient(to bottom, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.28) 18%, transparent 34%),
     linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.34) 22%, transparent 38%);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 220ms ease;
+  transition: opacity 200ms ease, visibility 200ms ease;
 }
 
 .nf-overlay.is-visible {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -3731,22 +3733,31 @@ html.tv-mode .clip-play-circle {
 }
 
 /* Evita que el navegador recalcule toda la pantalla al hacer scroll en una fila */
-html.tv-mode .row-section,
+html.tv-mode .catalog-row,
 html.tv-mode .row-scroll,
 html.tv-mode .poster-grid,
 html.tv-mode .tv-grid {
   contain: layout style;
 }
 
-/* Foco instantáneo y muy visible con el control (sin box-shadow pesado) */
+html.tv-mode .catalog-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+html.tv-mode .tv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 90px;
+}
+
+/* Foco instantáneo y muy visible con el control (tv.css define el criterio único de escala) */
 html.tv-mode .poster-card:focus-visible {
-  transform: none !important;
-  outline: none !important;
+  outline: none;
 }
 
 html.tv-mode .poster-card:focus-visible .poster-media {
   border-color: var(--accent-bright);
-  box-shadow: none !important;
+  box-shadow: none;
   outline: 4px solid var(--accent-bright);
   outline-offset: 2px;
 }
