@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-const PILL_ITEMS = [
+const MAIN_PILLS = [
+  { id: 'home', label: 'Inicio' },
   { id: 'new_popular', label: 'Nueva y popular' },
   { id: 'movie', label: 'Películas' },
 ];
 
 const CATEGORY_ITEMS = [
-  { id: 'home', label: 'Inicio' },
   { id: 'tv', label: 'Series' },
   { id: 'anime', label: 'Anime' },
   { id: 'asia', label: 'Asia' },
   { id: 'live', label: 'TV en vivo' },
+  { id: 'clips', label: 'Clips' },
+  { id: 'settings', label: 'Ajustes' },
 ];
 
 const TAB_TITLES = {
@@ -28,8 +30,7 @@ const TAB_TITLES = {
   settings: 'Ajustes',
 };
 
-const HIDE_PILLS_TABS = new Set(['clips', 'search', 'profile', 'library', 'settings']);
-const CATEGORY_IDS = new Set(['tv', 'anime', 'asia', 'live']);
+const CATEGORY_IDS = new Set(['tv', 'anime', 'asia', 'live', 'clips', 'settings']);
 
 function sanitizeAvatarUrl(raw) {
   const value = String(raw || '').trim();
@@ -49,14 +50,21 @@ function sanitizeAvatarUrl(raw) {
 export default function Navbar({ activeTab, profile, onNavigate }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const headerRef = useRef(null);
   const catTriggerRef = useRef(null);
+  const menuRef = useRef(null);
 
   const displayName = String(profile?.display_name || '').trim() || 'Alden';
   const avatarUrl = sanitizeAvatarUrl(profile?.avatar_url);
   const initial = Array.from(displayName)[0]?.toUpperCase() || 'A';
   const showAvatarImg = Boolean(avatarUrl) && !avatarFailed;
   const isProfileActive = activeTab === 'profile' || activeTab === 'library';
+  const isCategoryActive = CATEGORY_IDS.has(activeTab);
+  const currentTitle = TAB_TITLES[activeTab] || 'Alden';
+  const categoryLabel = isCategoryActive ? currentTitle : 'Categorías';
 
   useEffect(() => {
     setAvatarFailed(false);
@@ -78,171 +86,199 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
 
   useEffect(() => {
     if (!menuOpen) return undefined;
+
+    const firstItem =
+      menuRef.current?.querySelector('.nav-cat-item.active') ||
+      menuRef.current?.querySelector('.nav-cat-item');
+    firstItem?.focus();
+
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
         catTriggerRef.current?.focus();
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(
+          menuRef.current?.querySelectorAll('.nav-cat-item') || []
+        );
+        if (!items.length) return;
+        e.preventDefault();
+        const currentIndex = items.indexOf(document.activeElement);
+        const delta = e.key === 'ArrowDown' ? 1 : -1;
+        const nextIndex =
+          currentIndex === -1
+            ? 0
+            : (currentIndex + delta + items.length) % items.length;
+        items[nextIndex].focus();
       }
     };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen]);
 
-  const currentTitle = TAB_TITLES[activeTab] || 'Alden';
-  const showPills = !HIDE_PILLS_TABS.has(activeTab);
-  const isCategoryActive = CATEGORY_IDS.has(activeTab);
-  const categoryLabel = isCategoryActive ? currentTitle : 'Categorías';
+    const onResize = () => setMenuOpen(false);
+
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [menuOpen]);
 
   const handleSelect = (id) => {
     setMenuOpen(false);
     onNavigate?.(id);
   };
 
+  const toggleCategories = () => {
+    if (menuOpen) {
+      setMenuOpen(false);
+      return;
+    }
+
+    const triggerRect = catTriggerRef.current?.getBoundingClientRect();
+    const headerRect = headerRef.current?.getBoundingClientRect();
+    if (triggerRect && headerRect) {
+      const estimatedWidth = 220;
+      const rawLeft = triggerRect.left - headerRect.left;
+      const clampedLeft = Math.max(
+        16,
+        Math.min(rawLeft, headerRect.width - estimatedWidth - 16)
+      );
+      setMenuPos({
+        left: clampedLeft,
+        top: triggerRect.bottom - headerRect.top + 8,
+      });
+    } else {
+      setMenuPos(null);
+    }
+
+    setMenuOpen(true);
+  };
+
   return (
     <header
-      className={`alden-nav ${scrolled ? 'scrolled' : ''} ${showPills ? 'has-pills' : 'is-compact'} ${menuOpen ? 'menu-open' : ''}`}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-      }}
+      ref={headerRef}
+      className={`alden-nav nav-tv-style has-pills ${scrolled ? 'scrolled' : ''} ${menuOpen ? 'menu-open' : ''}`}
     >
-      {/* Izquierda: Logo A */}
-      <div className="nav-top-row">
+      {/* Izquierda: Avatar del perfil */}
+      <div className="nav-left">
+        <button
+          type="button"
+          className={`nav-profile-btn ${isProfileActive ? 'active' : ''}`}
+          onClick={() => handleSelect('profile')}
+          aria-label={`Abrir perfil de ${displayName}`}
+          aria-current={isProfileActive ? 'page' : undefined}
+          title={displayName}
+        >
+          <span className="nav-profile-avatar" aria-hidden="true">
+            {showAvatarImg ? (
+              <img
+                className="nav-profile-img"
+                src={avatarUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
+              <span className="nav-profile-initial">{initial}</span>
+            )}
+          </span>
+        </button>
+      </div>
+
+      {/* Centro: Lupa + pestañas principales + Categorías + Mi Alden */}
+      <nav className="nav-pills" aria-label="Navegación principal">
+        <button
+          type="button"
+          className={`nav-pill nav-search-btn ${activeTab === 'search' ? 'active' : ''}`}
+          onClick={() => handleSelect('search')}
+          aria-label="Buscar"
+          aria-current={activeTab === 'search' ? 'page' : undefined}
+          title="Buscar"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.2" y2="16.2" />
+          </svg>
+        </button>
+
+        {MAIN_PILLS.map((item) => {
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-pill ${isActive ? 'active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => handleSelect(item.id)}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+
+        <button
+          ref={catTriggerRef}
+          type="button"
+          className={`nav-pill nav-cat-trigger ${isCategoryActive || menuOpen ? 'active' : ''}`}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-controls="nav-categories-menu"
+          onClick={toggleCategories}
+        >
+          <span>{categoryLabel}</span>
+          <svg
+            className={`nav-cat-caret ${menuOpen ? 'is-open' : ''}`}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-pill ${isProfileActive ? 'active' : ''}`}
+          aria-current={isProfileActive ? 'page' : undefined}
+          onClick={() => handleSelect('profile')}
+        >
+          Mi Alden
+        </button>
+      </nav>
+
+      {/* Derecha: Logo A */}
+      <div className="nav-right">
         <button
           type="button"
           className="nav-brand"
           onClick={() => handleSelect('home')}
           aria-label="Ir al inicio de Alden"
-          style={{ minWidth: 0 }}
         >
           <img src="/alden-mark.svg" alt="Alden" />
-          <span className="nav-brand-title">{currentTitle}</span>
         </button>
       </div>
 
-      {/* Centro: Solo las 3 pestañas limpias */}
-      {showPills && (
-        <nav
-          className="nav-pills"
-          aria-label="Categorías principales"
-          style={{ justifyContent: 'center' }}
-        >
-          {PILL_ITEMS.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-pill ${isActive ? 'active' : ''}`}
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => handleSelect(item.id)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-
-          <button
-            ref={catTriggerRef}
-            type="button"
-            className={`nav-pill nav-cat-trigger ${isCategoryActive || menuOpen ? 'active' : ''}`}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            aria-controls="nav-categories-menu"
-            onClick={() => setMenuOpen((prev) => !prev)}
-          >
-            <span>{categoryLabel}</span>
-            <svg
-              className={`nav-cat-caret ${menuOpen ? 'is-open' : ''}`}
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="6 9 12 15 18 9" />
-            </svg>
-          </button>
-        </nav>
-      )}
-
-      {/* Derecha: Foto de perfil transparente (sin fondo ni borde rojo) */}
-      <button
-        type="button"
-        className={`nav-profile-btn ${isProfileActive ? 'active' : ''}`}
-        onClick={() => handleSelect('profile')}
-        aria-label={`Abrir perfil de ${displayName}`}
-        aria-current={isProfileActive ? 'page' : undefined}
-        title={displayName}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          width: 34,
-          height: 34,
-          padding: 0,
-          borderRadius: '50%',
-          border: 'none',
-          background: 'transparent',
-          color: '#ffffff',
-          cursor: 'pointer',
-          boxShadow: 'none',
-        }}
-      >
-        <span
-          className="nav-profile-avatar"
-          aria-hidden="true"
-          style={{
-            width: 30,
-            height: 30,
-            borderRadius: '50%',
-            overflow: 'hidden',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-            backgroundColor: showAvatarImg ? 'transparent' : 'rgba(255, 255, 255, 0.14)',
-            backdropFilter: showAvatarImg ? 'none' : 'blur(8px)',
-            WebkitBackdropFilter: showAvatarImg ? 'none' : 'blur(8px)',
-            color: '#ffffff',
-            fontSize: '0.84rem',
-            fontWeight: 700,
-            lineHeight: 1,
-            border: isProfileActive
-              ? '1.5px solid rgba(255, 255, 255, 0.85)'
-              : '1px solid rgba(255, 255, 255, 0.25)',
-          }}
-        >
-          {showAvatarImg ? (
-            <img
-              className="nav-profile-img"
-              src={avatarUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setAvatarFailed(true)}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                display: 'block',
-              }}
-            />
-          ) : (
-            <span className="nav-profile-initial">{initial}</span>
-          )}
-        </span>
-      </button>
-
-      {menuOpen && showPills && (
+      {menuOpen && (
         <>
           <div
             className="nav-cat-backdrop"
@@ -250,10 +286,16 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
             aria-hidden="true"
           />
           <div
+            ref={menuRef}
             id="nav-categories-menu"
             className="nav-cat-menu"
             role="menu"
             aria-label="Más categorías"
+            style={
+              menuPos
+                ? { left: `${menuPos.left}px`, top: `${menuPos.top}px`, right: 'auto' }
+                : undefined
+            }
           >
             {CATEGORY_ITEMS.map((cat) => {
               const isActive = activeTab === cat.id;
@@ -276,4 +318,3 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
     </header>
   );
 }
-
