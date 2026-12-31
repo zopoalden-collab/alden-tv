@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const MAIN_PILLS = [
+  { id: 'clips', label: 'Clips' },
   { id: 'home', label: 'Inicio' },
   { id: 'new_popular', label: 'Nueva y popular' },
   { id: 'movie', label: 'Películas' },
@@ -11,7 +12,6 @@ const CATEGORY_ITEMS = [
   { id: 'anime', label: 'Anime' },
   { id: 'asia', label: 'Asia' },
   { id: 'live', label: 'TV en vivo' },
-  { id: 'clips', label: 'Clips' },
   { id: 'settings', label: 'Ajustes' },
 ];
 
@@ -30,7 +30,7 @@ const TAB_TITLES = {
   settings: 'Ajustes',
 };
 
-const CATEGORY_IDS = new Set(['tv', 'anime', 'asia', 'live', 'clips', 'settings']);
+const CATEGORY_IDS = new Set(['tv', 'anime', 'asia', 'live', 'settings']);
 
 function sanitizeAvatarUrl(raw) {
   const value = String(raw || '').trim();
@@ -98,7 +98,6 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
         catTriggerRef.current?.focus();
         return;
       }
-
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const items = Array.from(
           menuRef.current?.querySelectorAll('.nav-cat-item') || []
@@ -139,11 +138,11 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
     const triggerRect = catTriggerRef.current?.getBoundingClientRect();
     const headerRect = headerRef.current?.getBoundingClientRect();
     if (triggerRect && headerRect) {
-      const estimatedWidth = 220;
+      const estimatedWidth = 210;
       const rawLeft = triggerRect.left - headerRect.left;
       const clampedLeft = Math.max(
-        16,
-        Math.min(rawLeft, headerRect.width - estimatedWidth - 16)
+        12,
+        Math.min(rawLeft, headerRect.width - estimatedWidth - 12)
       );
       setMenuPos({
         left: clampedLeft,
@@ -159,37 +158,21 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
   return (
     <header
       ref={headerRef}
-      className={`alden-nav nav-tv-style has-pills ${scrolled ? 'scrolled' : ''} ${menuOpen ? 'menu-open' : ''}`}
+      className={`alden-nav alden-nav-clean has-pills ${scrolled ? 'scrolled' : ''} ${menuOpen ? 'menu-open' : ''}`}
     >
-      {/* Izquierda: Avatar del perfil */}
+      {/* Izquierda: Logo A */}
       <div className="nav-left">
         <button
           type="button"
-          className={`nav-profile-btn ${isProfileActive ? 'active' : ''}`}
-          onClick={() => handleSelect('profile')}
-          aria-label={`Abrir perfil de ${displayName}`}
-          aria-current={isProfileActive ? 'page' : undefined}
-          title={displayName}
+          className="nav-brand"
+          onClick={() => handleSelect('home')}
+          aria-label="Ir al inicio de Alden"
         >
-          <span className="nav-profile-avatar" aria-hidden="true">
-            {showAvatarImg ? (
-              <img
-                className="nav-profile-img"
-                src={avatarUrl}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={() => setAvatarFailed(true)}
-              />
-            ) : (
-              <span className="nav-profile-initial">{initial}</span>
-            )}
-          </span>
+          <img src="/alden-mark.svg" alt="Alden" />
         </button>
       </div>
 
-      {/* Centro: Lupa + pestañas principales + Categorías + Mi Alden */}
+      {/* Centro: Lupa + Clips + Inicio + Nueva y popular + Películas + Categorías */}
       <nav className="nav-pills" aria-label="Navegación principal">
         <button
           type="button"
@@ -200,12 +183,12 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
           title="Buscar"
         >
           <svg
-            width="20"
-            height="20"
+            width="18"
+            height="18"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2.3"
+            strokeWidth="2.4"
             strokeLinecap="round"
             strokeLinejoin="round"
             aria-hidden="true"
@@ -255,26 +238,33 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
             <polyline points="6 9 12 15 18 9" />
           </svg>
         </button>
-
-        <button
-          type="button"
-          className={`nav-pill ${isProfileActive ? 'active' : ''}`}
-          aria-current={isProfileActive ? 'page' : undefined}
-          onClick={() => handleSelect('profile')}
-        >
-          Mi Alden
-        </button>
       </nav>
 
-      {/* Derecha: Logo A */}
+      {/* Derecha: Avatar A (tocar abre Mi Alden) */}
       <div className="nav-right">
         <button
           type="button"
-          className="nav-brand"
-          onClick={() => handleSelect('home')}
-          aria-label="Ir al inicio de Alden"
+          className={`nav-profile-btn ${isProfileActive ? 'active' : ''}`}
+          onClick={() => handleSelect('profile')}
+          aria-label={`Abrir Mi Alden (${displayName})`}
+          aria-current={isProfileActive ? 'page' : undefined}
+          title="Mi Alden"
         >
-          <img src="/alden-mark.svg" alt="Alden" />
+          <span className="nav-profile-avatar" aria-hidden="true">
+            {showAvatarImg ? (
+              <img
+                className="nav-profile-img"
+                src={avatarUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+              />
+            ) : (
+              <span className="nav-profile-initial">{initial}</span>
+            )}
+          </span>
         </button>
       </div>
 
@@ -318,3 +308,4 @@ export default function Navbar({ activeTab, profile, onNavigate }) {
     </header>
   );
 }
+
