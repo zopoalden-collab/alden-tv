@@ -153,6 +153,8 @@ public class MainActivity extends Activity {
 
             String savedCrash = prefs.getString(KEY_LAST_CRASH, null);
             if (savedCrash != null && !savedCrash.trim().isEmpty()) {
+                // Limpiar inmediatamente para no bloquear el siguiente arranque si el usuario sale
+                prefs.edit().remove(KEY_LAST_CRASH).apply();
                 showFatalScreen("Último error detectado en la app:\n\n" + savedCrash, true);
                 return;
             }
@@ -700,13 +702,15 @@ public class MainActivity extends Activity {
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
                 if (request.isForMainFrame() && response != null && response.getStatusCode() >= 502) {
                     hadMainFrameError = true;
-                    if (coldStartRetries < 2) {
+                    if (coldStartRetries < 8) {
                         coldStartRetries++;
+                        long delayMs = Math.min(8000L, 2000L + (coldStartRetries * 1000L));
                         if (splashStatus != null) {
-                            splashStatus.setText("El servidor está iniciando (" + response.getStatusCode() + "), reintentando…");
+                            splashStatus.setText("El servidor está iniciando (" + response.getStatusCode()
+                                    + ") · intento " + coldStartRetries + "/8…");
                         }
                         handler.removeCallbacks(retryLoadRunnable);
-                        handler.postDelayed(retryLoadRunnable, 3000L);
+                        handler.postDelayed(retryLoadRunnable, delayMs);
                     } else {
                         handleMainFrameFailure("HTTP " + response.getStatusCode());
                     }
@@ -999,7 +1003,10 @@ public class MainActivity extends Activity {
             }
             customViewCallback = null;
         }
-        if (webView != null) webView.setVisibility(View.VISIBLE);
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+            webView.requestFocus();
+        }
         if (!isTvDevice) {
             try {
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
@@ -1107,8 +1114,18 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int code = event.getKeyCode();
+            // Permitir saltar la intro con OK / Enter / Espacio del control remoto
+            if (!introDone && introWebView != null && (
+                    code == KeyEvent.KEYCODE_DPAD_CENTER
+                    || code == KeyEvent.KEYCODE_ENTER
+                    || code == KeyEvent.KEYCODE_SPACE
+                    || code == KeyEvent.KEYCODE_BUTTON_A)) {
+                skipIntroSafely();
+                return true;
+            }
             String mediaAction = null;
-            switch (event.getKeyCode()) {
+            switch (code) {
                 case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                     mediaAction = "toggle";
                     break;
@@ -1144,9 +1161,25 @@ public class MainActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
 
+    private void skipIntroSafely() {
+        if (introDone) return;
+        if (introWebView != null) {
+            try {
+                introWebView.evaluateJavascript("window.saltarIntro && window.saltarIntro();", null);
+            } catch (Throwable ignored) {
+            }
+        }
+        handler.removeCallbacks(introFinishRunnable);
+        handler.postDelayed(introFinishRunnable, 280L);
+    }
+
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (!introDone && introWebView != null) {
+            skipIntroSafely();
+            return;
+        }
         if (customView != null) {
             exitCustomFullscreen();
             return;
@@ -1277,3 +1310,4 @@ public class MainActivity extends Activity {
         }
     }
 }
+
