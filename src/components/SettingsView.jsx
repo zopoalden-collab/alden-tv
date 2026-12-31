@@ -63,6 +63,8 @@ const DEFAULT_PREFERENCES = {
   subtitles_enabled: false,
   quality: 'auto',
   theme: 'obsidian',
+  fast_mode: false,
+  dpad_sound: false,
 };
 
 const DEFAULT_PROFILE = {
@@ -763,6 +765,26 @@ export default function SettingsView({
                 ))}
               </div>
             </div>
+
+            <label style={TOGGLE_ROW_STYLE}>
+              <span>Modo TV Box rápido (menos animaciones)</span>
+              <input
+                type="checkbox"
+                checked={Boolean(prefs.fast_mode)}
+                onChange={(e) => handlePrefChange({ fast_mode: e.target.checked })}
+                style={{ width: 18, height: 18, accentColor: 'var(--accent-bright)' }}
+              />
+            </label>
+
+            <label style={TOGGLE_ROW_STYLE}>
+              <span>Sonido sutil al mover el control</span>
+              <input
+                type="checkbox"
+                checked={Boolean(prefs.dpad_sound)}
+                onChange={(e) => handlePrefChange({ dpad_sound: e.target.checked })}
+                style={{ width: 18, height: 18, accentColor: 'var(--accent-bright)' }}
+              />
+            </label>
 
             {prefsStatus.message && (
               <div
